@@ -1,0 +1,1993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>House of Akruthi — Offline Inventory &amp; Billing</title>
+  <!-- Brand Favicon matching House of Akruthi Logo -->
+  <link id="hoa-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='60' fill='%23F29595'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%23FCE27C' stroke-width='1.8'/%3E%3Ctext x='60' y='76' text-anchor='middle' font-family='Georgia,serif' font-size='48' font-weight='500' fill='%23FCE27C'%3EA%3C/text%3E%3C/svg%3E" />
+
+  <!-- Google Fonts: Cinzel (Logo Serif), Playfair Display & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2pdf.js for direct PDF download in Preview & browsers -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            burgundy: '#6B1D35',
+            'burgundy-dark': '#521427',
+            gold: '#B08A48',
+            alabaster: '#FAF7F4',
+            sand: '#E8DFD5',
+            charcoal: '#2A2422',
+            muted: '#746763',
+            blush: '#F9ECEF',
+            brandpink: '#F29595',
+            brandgold: '#FCE27C',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+            logo: ['Cinzel', 'Playfair Display', 'Georgia', 'serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #FAF7F4;
+      color: #2A2422;
+    }
+
+    /* Subtle custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #FAF7F4; }
+    ::-webkit-scrollbar-thumb { background: #D9CCC0; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #B08A48; }
+
+    /* Dedicated top-level print stage */
+    #print-stage {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body > *:not(#print-stage) {
+        display: none !important;
+      }
+      #print-stage {
+        display: block !important;
+        background: #ffffff !important;
+        width: 100% !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row bg-alabaster text-charcoal antialiased">
+
+  <!-- Mobile Top Header -->
+  <header class="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-sand px-4 py-3 flex items-center justify-between shadow-sm">
+    <div class="flex items-center gap-3">
+      <button onclick="toggleSidebar(true)" class="p-2 rounded-xl text-charcoal hover:bg-alabaster focus:outline-none" aria-label="Open Menu">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="hoa-logo-slot shrink-0" data-logo-size="w-9 h-9" data-logo-variant="badge"></div>
+      <div>
+        <h1 class="font-serif font-bold text-base text-burgundy leading-tight store-name-display">House of Akruthi</h1>
+        <p class="text-[10px] text-muted tracking-wide uppercase">Offline Store &amp; Billing</p>
+      </div>
+    </div>
+    <button onclick="switchView('billing')" class="px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-medium shadow-sm hover:bg-burgundy-dark transition">
+      + New Bill
+    </button>
+  </header>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-charcoal/40 backdrop-blur-[1px] z-40 hidden lg:hidden"></div>
+
+  <!-- Sidebar Navigation -->
+  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-72 bg-white border-r border-sand flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out shadow-xl lg:shadow-none">
+    <div class="overflow-y-auto">
+      <!-- Brand Header -->
+      <div class="px-5 py-5 border-b border-sand flex items-start justify-between gap-2">
+        <div class="w-full">
+          <div class="flex items-center gap-3">
+            <div class="hoa-logo-slot shrink-0" data-logo-size="w-12 h-12" data-logo-variant="badge"></div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-gold inline-block"></span>
+                <span class="text-[9px] font-semibold tracking-[0.18em] uppercase text-gold">Internal Reference</span>
+              </div>
+              <h1 class="font-serif text-lg font-bold text-burgundy mt-0.5 leading-tight store-name-display">House of Akruthi</h1>
+            </div>
+          </div>
+          <p class="text-[10px] italic text-gold mt-2 store-tagline-display">Designed for the Divine in You</p>
+          <p class="text-[11px] text-muted mt-0.5 leading-snug">Kurtis, Kurta Sets, Traditional Wear &amp; Hair Clutches</p>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 text-muted hover:text-charcoal rounded-lg shrink-0" aria-label="Close Menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="p-3 space-y-1">
+        <button onclick="switchView('dashboard')" data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          <span>Dashboard</span>
+        </button>
+
+        <button onclick="switchView('billing')" data-nav="billing" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/></svg>
+            <span>New Bill (GST)</span>
+          </span>
+          <span id="nav-cart-badge" class="hidden px-2 py-0.5 text-[11px] font-semibold rounded-full bg-burgundy text-white">0</span>
+        </button>
+
+        <button onclick="switchView('inventory')" data-nav="inventory" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+            <span>Inventory &amp; Pricing</span>
+          </span>
+          <span id="nav-lowstock-badge" class="hidden px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-800">0</span>
+        </button>
+
+        <button onclick="switchView('bills')" data-nav="bills" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            <span>Bill History</span>
+          </span>
+          <span id="nav-bills-count" class="text-xs text-muted font-medium">0</span>
+        </button>
+
+        <button onclick="switchView('settings')" data-nav="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>Settings &amp; Backup</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Local Storage Indicator Footer -->
+    <div class="p-4 border-t border-sand bg-alabaster/70">
+      <div class="flex items-center gap-2 text-xs text-muted">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>100% Local Offline Storage</span>
+      </div>
+      <p class="text-[11px] text-muted/80 mt-1">Cost prices are hidden on bills &amp; receipts.</p>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+    <div id="main-content"></div>
+  </main>
+
+  <!-- Generic Modal Container -->
+  <div id="app-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-charcoal/50 backdrop-blur-[2px]">
+    <div id="app-modal-panel" class="bg-white rounded-2xl border border-sand shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-sand flex items-center justify-between gap-4 bg-alabaster/60">
+        <h3 id="app-modal-title" class="font-serif text-lg font-bold text-charcoal"></h3>
+        <button onclick="closeModal()" class="p-1.5 rounded-lg text-muted hover:text-charcoal hover:bg-sand/50 transition" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="app-modal-body" class="p-5 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation Dialog Modal (replaces native confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-charcoal/55 backdrop-blur-[2px]">
+    <div class="bg-white rounded-2xl border border-sand shadow-2xl w-full max-w-md p-6">
+      <h3 id="confirm-title" class="font-serif text-lg font-bold text-charcoal">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-muted mt-2 leading-relaxed"></p>
+      <div class="flex justify-end gap-2.5 mt-6">
+        <button id="confirm-cancel-btn" onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl border border-sand text-sm font-medium text-charcoal hover:bg-alabaster transition">Cancel</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl bg-burgundy text-white text-sm font-medium hover:bg-burgundy-dark transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Dedicated Top-Level Print Stage -->
+  <div id="print-stage"></div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & OFFICIAL HOUSE OF AKRUTHI DEFAULTS
+    // =========================================================================
+    const STORAGE_KEY = 'house_of_akruthi_offline_store_v2';
+    const CATEGORIES = ['Kurtis', 'Kurta Sets', 'Traditional Wear', 'Hair Clutches'];
+    const GST_RATES = [0, 5, 12, 18];
+
+    const OFFICIAL_DEFAULTS = {
+      storeName: 'House of Akruthi',
+      tagline: 'Designed for the Divine in You',
+      gstin: '29AATFH2105A1ZO',
+      address: 'First Floor, Door No. 5, 4th Main, Guru Krupa Colony, Nehru Colony, Ballari - 583103, Karnataka',
+      phone: '9900812896 / 7349188521',
+      email: 'houseofakruthi@gmail.com',
+      instagram: '@houseofakruthi.official',
+      bankName: 'HDFC Bank, Gandhi Nagar, Ballari',
+      bankAccount: '50200121284499',
+      bankIfsc: 'HDFC0005369',
+      invoicePrefix: 'HOA',
+      nextInvoiceNumber: 1001,
+      invoiceFooter: 'Thank you for shopping at House of Akruthi! Goods once sold will not be taken back or exchanged after 7 days.',
+    };
+
+    let state = null;
+    let currentView = 'dashboard';
+    let cart = []; // Active POS cart items: { itemId, qty }
+    let billingSearch = '';
+    let billingCategory = 'All';
+    let invSearch = '';
+    let invCategory = 'All';
+    let billsSearch = '';
+    let activeInvoiceBillId = null;
+
+    // =========================================================================
+    // DEMO DATA GENERATOR
+    // =========================================================================
+    function createDemoState() {
+      const today = getTodayISO();
+      return {
+        settings: { ...OFFICIAL_DEFAULTS, nextInvoiceNumber: 1003 },
+        inventory: [
+          {
+            id: 'inv_1',
+            sku: 'HOA-KRT-001',
+            name: 'Indigo Ajrakh Cotton Kurti',
+            category: 'Kurtis',
+            variant: 'M / L',
+            stock: 14,
+            lowStockThreshold: 4,
+            costPrice: 520,
+            sellingPrice: 899,
+            gstRate: 5,
+            notes: 'Pure breathable cotton, handblock print',
+          },
+          {
+            id: 'inv_2',
+            sku: 'HOA-KRT-002',
+            name: 'Rust Embroidered Rayon Kurti',
+            category: 'Kurtis',
+            variant: 'S / M / XL',
+            stock: 9,
+            lowStockThreshold: 3,
+            costPrice: 640,
+            sellingPrice: 1099,
+            gstRate: 5,
+            notes: 'Yoke thread embroidery',
+          },
+          {
+            id: 'inv_3',
+            sku: 'HOA-KST-001',
+            name: 'Blush Pink Festive Kurta Set (3 Pc)',
+            category: 'Kurta Sets',
+            variant: 'M / L / XL',
+            stock: 6,
+            lowStockThreshold: 3,
+            costPrice: 1450,
+            sellingPrice: 2499,
+            gstRate: 5,
+            notes: 'Kurta, pant & organza dupatta',
+          },
+          {
+            id: 'inv_4',
+            sku: 'HOA-TRD-001',
+            name: 'Royal Maroon Zari Anarkali Set',
+            category: 'Traditional Wear',
+            variant: 'Free / L',
+            stock: 3,
+            lowStockThreshold: 3,
+            costPrice: 2100,
+            sellingPrice: 3499,
+            gstRate: 5,
+            notes: 'Festive & wedding collection',
+          },
+          {
+            id: 'inv_5',
+            sku: 'HOA-HCL-001',
+            name: 'Pearl & Gold Bow Hair Clutch',
+            category: 'Hair Clutches',
+            variant: 'Standard',
+            stock: 28,
+            lowStockThreshold: 6,
+            costPrice: 85,
+            sellingPrice: 199,
+            gstRate: 12,
+            notes: 'Anti-slip grip, matte gold finish',
+          },
+          {
+            id: 'inv_6',
+            sku: 'HOA-HCL-002',
+            name: 'Floral Matte Claw Clip (Set of 2)',
+            category: 'Hair Clutches',
+            variant: 'Pastel Mix',
+            stock: 5,
+            lowStockThreshold: 6,
+            costPrice: 110,
+            sellingPrice: 249,
+            gstRate: 12,
+            notes: 'Trending daily-wear clutches',
+          },
+        ],
+        bills: [
+          {
+            id: 'bill_1',
+            billNo: 'HOA-1001',
+            date: today,
+            customerName: 'Ananya Rao',
+            customerPhone: '9845012345',
+            paymentMode: 'UPI',
+            discount: 0,
+            items: [
+              {
+                itemId: 'inv_3',
+                sku: 'HOA-KST-001',
+                name: 'Blush Pink Festive Kurta Set (3 Pc)',
+                category: 'Kurta Sets',
+                qty: 1,
+                sellingPrice: 2499,
+                costPrice: 1450,
+                gstRate: 5,
+              },
+              {
+                itemId: 'inv_5',
+                sku: 'HOA-HCL-001',
+                name: 'Pearl & Gold Bow Hair Clutch',
+                category: 'Hair Clutches',
+                qty: 2,
+                sellingPrice: 199,
+                costPrice: 85,
+                gstRate: 12,
+              },
+            ],
+            subtotal: 2897,
+            taxableAmount: 2735.36,
+            gstAmount: 161.64,
+            grandTotal: 2897,
+            totalCost: 1620,
+            netProfit: 1115.36,
+          },
+          {
+            id: 'bill_2',
+            billNo: 'HOA-1002',
+            date: today,
+            customerName: 'Walk-in Customer',
+            customerPhone: '',
+            paymentMode: 'Cash',
+            discount: 50,
+            items: [
+              {
+                itemId: 'inv_1',
+                sku: 'HOA-KRT-001',
+                name: 'Indigo Ajrakh Cotton Kurti',
+                category: 'Kurtis',
+                qty: 1,
+                sellingPrice: 899,
+                costPrice: 520,
+                gstRate: 5,
+              },
+            ],
+            subtotal: 899,
+            taxableAmount: 808.57,
+            gstAmount: 40.43,
+            grandTotal: 849,
+            totalCost: 520,
+            netProfit: 288.57,
+          },
+        ],
+      };
+    }
+
+    // =========================================================================
+    // STORAGE & MIGRATION
+    // =========================================================================
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const initial = createDemoState();
+          saveState(initial);
+          return initial;
+        }
+        const parsed = JSON.parse(raw);
+        // Ensure settings object has all official defaults
+        parsed.settings = { ...OFFICIAL_DEFAULTS, ...(parsed.settings || {}) };
+        // Auto-correct old Aakruthi spelling if present
+        if (parsed.settings.storeName && parsed.settings.storeName.toLowerCase().includes('aakruthi')) {
+          parsed.settings.storeName = 'House of Akruthi';
+        }
+        parsed.inventory = Array.isArray(parsed.inventory) ? parsed.inventory : [];
+        parsed.bills = Array.isArray(parsed.bills) ? parsed.bills : [];
+        return parsed;
+      } catch (err) {
+        console.error('Failed to load state:', err);
+        return createDemoState();
+      }
+    }
+
+    function saveState(data) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (err) {
+        console.error('Failed to save state:', err);
+        showToast('Storage warning: Could not save to browser storage.', 'error');
+      }
+      updateBrandAndBadges(data);
+    }
+
+    // =========================================================================
+    // UTILITIES & GST MATH (GST-INCLUSIVE PRICING)
+    // =========================================================================
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatINR(num, decimals = 2) {
+      const val = Number(num) || 0;
+      return '₹' + val.toLocaleString('en-IN', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
+    }
+
+    function formatINRCompact(num) {
+      const val = Number(num) || 0;
+      const isWhole = Math.abs(val - Math.round(val)) < 0.005;
+      return formatINR(val, isWhole ? 0 : 2);
+    }
+
+    // Extract base taxable value and GST from a GST-inclusive selling price
+    function splitGstInclusive(inclusiveAmount, gstRate) {
+      const rate = Number(gstRate) || 0;
+      const total = Number(inclusiveAmount) || 0;
+      if (rate <= 0) return { taxable: total, gst: 0 };
+      const taxable = total / (1 + rate / 100);
+      const gst = total - taxable;
+      return { taxable, gst };
+    }
+
+    // Calculate internal unit profit (Net Selling Price ex-GST minus Cost Price)
+    function calcUnitMetrics(costPrice, sellingPrice, gstRate) {
+      const cost = Number(costPrice) || 0;
+      const sell = Number(sellingPrice) || 0;
+      const { taxable, gst } = splitGstInclusive(sell, gstRate);
+      const netProfit = taxable - cost;
+      const marginPct = taxable > 0 ? (netProfit / taxable) * 100 : 0;
+      return { taxable, gst, netProfit, marginPct };
+    }
+
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    // =========================================================================
+    // HOUSE OF AKRUTHI LOGO (VECTOR + CUSTOM IMAGE UPLOAD SUPPORT)
+    // =========================================================================
+    function getLogoSvg(sizeClass = 'w-12 h-12', variant = 'badge') {
+      const customLogo = state && state.settings && state.settings.customLogo;
+      if (customLogo) {
+        const frameClass = variant === 'banner'
+          ? 'object-contain rounded-xl'
+          : 'object-cover rounded-full border border-[#FCE27C]/70';
+        return `<img src="${customLogo}" alt="House of Akruthi Logo" class="${sizeClass} ${frameClass} bg-[#F29595] shadow-sm shrink-0" />`;
+      }
+
+      const bgColor = '#F29595';
+      const goldColor = '#FCE27C';
+
+      const floralBranch = `
+        <g fill="none" stroke="${goldColor}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M64 17.5 C61 12.5 61 8.5 63.5 8.5 C65.8 8.5 65.8 12.8 64 17.5 Z" fill="${bgColor}" />
+          <path d="M64 17.5 C66.8 11.8 70.8 10 72.5 12 C73.8 13.6 69.8 16.8 64 17.5 Z" fill="${bgColor}" />
+          <path d="M64 17.5 C69.5 16.8 73.5 19.2 72.4 21.4 C71.2 23.4 67.6 21 64 17.5 Z" fill="${bgColor}" />
+          <path d="M64 17.5 C67.2 21.8 67.2 26.2 64.8 26.4 C62.5 26.6 62.2 22.2 64 17.5 Z" fill="${bgColor}" />
+          <path d="M64 17.5 C60.5 21.2 58.2 23.2 57.2 21.4 C56.2 19.6 59.8 18 64 17.5 Z" fill="${bgColor}" />
+          <ellipse cx="59.5" cy="12" rx="1.2" ry="2.2" transform="rotate(-22 59.5 12)" />
+
+          <path d="M75 20.5 C79.5 16.5 84.5 17 83.2 19.8 C81.8 22.2 78.2 21.8 75 20.5 Z" />
+          <path d="M76.5 21.2 C76.5 26 79 29.2 81.4 27.8 C82.6 25.8 79.8 22.8 76.5 21.2 Z" />
+
+          <path d="M84.2 26.5 C89.2 23.2 94.2 24.4 92.6 27.2 C90.8 29.4 87.2 28.4 84.2 26.5 Z" />
+          <path d="M85.5 27.8 C84.8 32.8 87 36.4 89.6 35.2 C91 33.2 88.6 29.8 85.5 27.8 Z" />
+
+          <path d="M92.2 35 C97.2 32.8 101.6 34.8 99.8 37.4 C97.8 39.2 94.6 37.8 92.2 35 Z" />
+          <path d="M93.2 36.6 C91.8 41.4 93.4 45.4 96.2 44.6 C97.8 42.8 96 39 93.2 36.6 Z" />
+
+          <path d="M98.4 45.2 C102.6 44.2 105.6 46.8 103.6 49.2 C101.6 50.4 99.4 48.2 98.4 45.2 Z" />
+        </g>
+      `;
+
+      return `
+        <svg viewBox="0 0 120 120" class="${sizeClass} rounded-full shadow-sm shrink-0" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="House of Akruthi Logo">
+          <circle cx="60" cy="60" r="59" fill="${bgColor}" />
+          <circle cx="60" cy="60" r="43" fill="none" stroke="${goldColor}" stroke-width="1.25" />
+          ${floralBranch}
+          <g transform="rotate(186 60 60)">
+            ${floralBranch}
+          </g>
+          <text x="60" y="75.5" text-anchor="middle" font-family="'Cinzel', 'Playfair Display', Georgia, serif" font-size="47" font-weight="500" fill="${goldColor}">A</text>
+        </svg>
+      `;
+    }
+
+    function renderLogoSlots() {
+      document.querySelectorAll('.hoa-logo-slot').forEach(slot => {
+        const size = slot.dataset.logoSize || 'w-10 h-10';
+        const variant = slot.dataset.logoVariant || 'badge';
+        slot.innerHTML = getLogoSvg(size, variant);
+      });
+      const fav = document.getElementById('hoa-favicon');
+      if (fav && state && state.settings && state.settings.customLogo) {
+        fav.href = state.settings.customLogo;
+      }
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        showToast('Please select a valid image file (JPG or PNG).', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          const maxDim = 512;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          state.settings.customLogo = canvas.toDataURL('image/jpeg', 0.9);
+          saveState(state);
+          renderCurrentView();
+          showToast('Your official logo image has been applied everywhere!');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearCustomLogo() {
+      if (state && state.settings) {
+        delete state.settings.customLogo;
+        saveState(state);
+        renderCurrentView();
+        showToast('Restored built-in vector logo.');
+      }
+    }
+
+    // =========================================================================
+    // UI HELPERS (NAVIGATION, MODALS, TOASTS)
+    // =========================================================================
+    function toggleSidebar(open) {
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    function updateBrandAndBadges(data = state) {
+      if (!data || !data.settings) return;
+      renderLogoSlots();
+
+      document.querySelectorAll('.store-name-display').forEach(el => {
+        el.textContent = data.settings.storeName || 'House of Akruthi';
+      });
+      document.querySelectorAll('.store-tagline-display').forEach(el => {
+        el.textContent = data.settings.tagline || 'Designed for the Divine in You';
+      });
+
+      const lowStockCount = (data.inventory || []).filter(i => Number(i.stock) <= Number(i.lowStockThreshold ?? 3)).length;
+      const lowBadge = document.getElementById('nav-lowstock-badge');
+      if (lowBadge) {
+        lowBadge.textContent = lowStockCount;
+        lowBadge.classList.toggle('hidden', lowStockCount === 0);
+      }
+
+      const billsCountEl = document.getElementById('nav-bills-count');
+      if (billsCountEl) billsCountEl.textContent = (data.bills || []).length;
+
+      const cartQty = cart.reduce((sum, c) => sum + c.qty, 0);
+      const cartBadge = document.getElementById('nav-cart-badge');
+      if (cartBadge) {
+        cartBadge.textContent = cartQty;
+        cartBadge.classList.toggle('hidden', cartQty === 0);
+      }
+    }
+
+    function switchView(view) {
+      currentView = view;
+      toggleSidebar(false);
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.nav === view;
+        btn.classList.toggle('bg-burgundy', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('shadow-sm', isActive);
+        btn.classList.toggle('text-charcoal', !isActive);
+        btn.classList.toggle('hover:bg-alabaster', !isActive);
+      });
+      renderCurrentView();
+    }
+
+    function renderCurrentView() {
+      const container = document.getElementById('main-content');
+      if (!container) return;
+      if (currentView === 'dashboard') renderDashboard(container);
+      else if (currentView === 'billing') renderBilling(container);
+      else if (currentView === 'inventory') renderInventory(container);
+      else if (currentView === 'bills') renderBills(container);
+      else if (currentView === 'settings') renderSettings(container);
+      updateBrandAndBadges(state);
+    }
+
+    function openModal(title, htmlContent, maxWidthClass = 'max-w-2xl') {
+      const modal = document.getElementById('app-modal');
+      const panel = document.getElementById('app-modal-panel');
+      panel.className = `bg-white rounded-2xl border border-sand shadow-2xl w-full ${maxWidthClass} max-h-[92vh] flex flex-col overflow-hidden`;
+      document.getElementById('app-modal-title').textContent = title;
+      document.getElementById('app-modal-body').innerHTML = htmlContent;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('app-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function showConfirm(title, message, onConfirm, okLabel = 'Confirm') {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      const okBtn = document.getElementById('confirm-ok-btn');
+      okBtn.textContent = okLabel;
+      okBtn.onclick = () => {
+        closeConfirmModal();
+        onConfirm();
+      };
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const style = type === 'error'
+        ? 'bg-red-700 text-white'
+        : type === 'info'
+          ? 'bg-charcoal text-white'
+          : 'bg-burgundy text-white';
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all duration-300 ${style}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // =========================================================================
+    // VIEW 1: DASHBOARD (INTERNAL REFERENCE)
+    // =========================================================================
+    function renderDashboard(container) {
+      const today = getTodayISO();
+      const todayBills = state.bills.filter(b => b.date === today);
+      const todaySales = todayBills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0);
+      const totalSales = state.bills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0);
+      const totalGst = state.bills.reduce((s, b) => s + (Number(b.gstAmount) || 0), 0);
+      const totalProfit = state.bills.reduce((s, b) => s + (Number(b.netProfit) || 0), 0);
+
+      const stockValueCost = state.inventory.reduce((s, i) => s + (Number(i.stock) * Number(i.costPrice)), 0);
+      const stockUnits = state.inventory.reduce((s, i) => s + Number(i.stock), 0);
+      const lowStockItems = state.inventory.filter(i => Number(i.stock) <= Number(i.lowStockThreshold ?? 3));
+
+      // Category summary
+      const catStats = CATEGORIES.map(cat => {
+        const items = state.inventory.filter(i => i.category === cat);
+        const units = items.reduce((s, i) => s + Number(i.stock), 0);
+        const costVal = items.reduce((s, i) => s + (Number(i.stock) * Number(i.costPrice)), 0);
+        return { cat, count: items.length, units, costVal };
+      });
+
+      const recentBills = [...state.bills].slice(0, 5);
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div class="flex items-center gap-3.5">
+            ${getLogoSvg('w-12 h-12 sm:w-14 sm:h-14', 'badge')}
+            <div>
+              <h2 class="font-serif text-2xl sm:text-3xl font-bold text-charcoal">Store Dashboard</h2>
+              <p class="text-sm text-muted mt-0.5">Internal reference for <strong class="text-burgundy">${escapeHtml(state.settings.storeName)}</strong> — offline sales, GST &amp; profit summary.</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2.5">
+            <button onclick="openItemModal()" class="px-4 py-2.5 rounded-xl border border-sand bg-white text-charcoal text-sm font-medium hover:bg-alabaster transition shadow-sm">
+              + Add Stock Item
+            </button>
+            <button onclick="switchView('billing')" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-sm font-medium hover:bg-burgundy-dark transition shadow-sm">
+              + Create GST Bill
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+          <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-muted">Today's Sales (Incl. GST)</p>
+            <p class="text-2xl font-bold text-burgundy mt-2">${formatINRCompact(todaySales)}</p>
+            <p class="text-xs text-muted mt-1">${todayBills.length} bill${todayBills.length === 1 ? '' : 's'} generated today</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-muted">Total Sales (All Time)</p>
+            <p class="text-2xl font-bold text-charcoal mt-2">${formatINRCompact(totalSales)}</p>
+            <p class="text-xs text-muted mt-1">Includes ${formatINRCompact(totalGst)} GST collected</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Est. Net Profit (Internal)</p>
+            <p class="text-2xl font-bold text-emerald-700 mt-2">${formatINRCompact(totalProfit)}</p>
+            <p class="text-xs text-muted mt-1">After GST &amp; Cost Price deduction</p>
+          </div>
+          <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-muted">Stock Value (At Cost)</p>
+            <p class="text-2xl font-bold text-charcoal mt-2">${formatINRCompact(stockValueCost)}</p>
+            <p class="text-xs text-muted mt-1">${stockUnits} units across ${state.inventory.length} items</p>
+          </div>
+        </div>
+
+        <!-- Category Breakdown & Low Stock -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+          <div class="lg:col-span-2 bg-white rounded-2xl border border-sand p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-serif text-lg font-semibold text-charcoal">Inventory by Category</h3>
+              <button onclick="switchView('inventory')" class="text-xs font-medium text-burgundy hover:underline">Manage Inventory →</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              ${catStats.map(c => `
+                <div class="p-4 rounded-xl bg-alabaster border border-sand/80 flex items-center justify-between">
+                  <div>
+                    <p class="font-semibold text-sm text-charcoal">${escapeHtml(c.cat)}</p>
+                    <p class="text-xs text-muted mt-0.5">${c.count} product${c.count === 1 ? '' : 's'} • ${c.units} pcs in stock</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="text-sm font-bold text-burgundy">${formatINRCompact(c.costVal)}</p>
+                    <p class="text-[10px] text-muted uppercase">Cost Value</p>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+            <h3 class="font-serif text-lg font-semibold text-charcoal mb-3">Low Stock Alerts</h3>
+            ${lowStockItems.length === 0
+              ? `<p class="text-sm text-muted py-6 text-center">All items are well stocked.</p>`
+              : `<div class="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                  ${lowStockItems.map(item => `
+                    <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <p class="text-sm font-medium text-charcoal truncate">${escapeHtml(item.name)}</p>
+                        <p class="text-xs text-amber-800">${escapeHtml(item.category)} • SKU ${escapeHtml(item.sku)}</p>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-lg bg-amber-200/80 text-amber-900 text-xs font-bold shrink-0">${item.stock} left</span>
+                    </div>
+                  `).join('')}
+                </div>`
+            }
+          </div>
+        </div>
+
+        <!-- Recent Bills -->
+        <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-serif text-lg font-semibold text-charcoal">Recent GST Bills</h3>
+            <button onclick="switchView('bills')" class="text-xs font-medium text-burgundy hover:underline">View All Bills →</button>
+          </div>
+          ${recentBills.length === 0
+            ? `<p class="text-sm text-muted py-6 text-center">No bills generated yet. Click <strong>Create GST Bill</strong> to start billing.</p>`
+            : `<div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead>
+                    <tr class="border-b border-sand text-xs uppercase text-muted">
+                      <th class="py-2.5 pr-4">Bill No</th>
+                      <th class="py-2.5 pr-4">Date</th>
+                      <th class="py-2.5 pr-4">Customer</th>
+                      <th class="py-2.5 pr-4">Mode</th>
+                      <th class="py-2.5 pr-4 text-right">Bill Total</th>
+                      <th class="py-2.5 pr-4 text-right text-emerald-700">Net Profit</th>
+                      <th class="py-2.5 text-right">Invoice</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-sand/60">
+                    ${recentBills.map(b => `
+                      <tr class="hover:bg-alabaster/60">
+                        <td class="py-3 pr-4 font-semibold text-burgundy">${escapeHtml(b.billNo)}</td>
+                        <td class="py-3 pr-4 text-muted">${escapeHtml(b.date)}</td>
+                        <td class="py-3 pr-4">${escapeHtml(b.customerName || 'Walk-in Customer')}</td>
+                        <td class="py-3 pr-4"><span class="px-2 py-0.5 rounded-md bg-alabaster border border-sand text-xs">${escapeHtml(b.paymentMode)}</span></td>
+                        <td class="py-3 pr-4 text-right font-semibold">${formatINRCompact(b.grandTotal)}</td>
+                        <td class="py-3 pr-4 text-right font-medium text-emerald-700">${formatINRCompact(b.netProfit)}</td>
+                        <td class="py-3 text-right">
+                          <button onclick="openInvoiceModal('${b.id}')" class="px-3 py-1 rounded-lg bg-blush text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition">View / PDF</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>`
+          }
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // VIEW 2: NEW BILL (GST-INCLUSIVE SELLING PRICE ONLY — NO COST PRICE SHOWN)
+    // =========================================================================
+    function renderBilling(container) {
+      const filteredItems = state.inventory.filter(item => {
+        const matchCat = billingCategory === 'All' || item.category === billingCategory;
+        const q = billingSearch.trim().toLowerCase();
+        const matchSearch = !q ||
+          item.name.toLowerCase().includes(q) ||
+          (item.sku || '').toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q);
+        return matchCat && matchSearch;
+      });
+
+      const discountVal = Math.max(0, Number(document.getElementById('bill-discount')?.value) || 0);
+      const custNameVal = document.getElementById('bill-customer-name')?.value || '';
+      const custPhoneVal = document.getElementById('bill-customer-phone')?.value || '';
+      const payModeVal = document.getElementById('bill-payment-mode')?.value || 'UPI';
+
+      const totals = computeCartTotals(discountVal);
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="font-serif text-2xl sm:text-3xl font-bold text-charcoal">New Offline Bill (GST)</h2>
+            <p class="text-sm text-muted mt-0.5">All item rates shown here are <strong>Selling Price (inclusive of GST)</strong>. Cost prices are hidden.</p>
+          </div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blush text-burgundy text-xs font-semibold self-start">
+            Next Bill: ${escapeHtml(state.settings.invoicePrefix || 'HOA')}-${state.settings.nextInvoiceNumber}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <!-- Left: Product Picker -->
+          <div class="xl:col-span-7 bg-white rounded-2xl border border-sand p-4 sm:p-5 shadow-sm">
+            <div class="flex flex-col sm:flex-row gap-3 mb-4">
+              <input
+                type="text"
+                value="${escapeHtml(billingSearch)}"
+                oninput="billingSearch = this.value; renderBilling(document.getElementById('main-content'));"
+                placeholder="Search Kurtis, Kurta Sets, Traditional Wear or Hair Clutches..."
+                class="flex-1 px-4 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:ring-2 focus:ring-burgundy/30 focus:border-burgundy"
+              />
+              <select
+                onchange="billingCategory = this.value; renderBilling(document.getElementById('main-content'));"
+                class="px-3.5 py-2.5 rounded-xl border border-sand bg-white text-sm focus:outline-none focus:ring-2 focus:ring-burgundy/30"
+              >
+                <option value="All" ${billingCategory === 'All' ? 'selected' : ''}>All Categories</option>
+                ${CATEGORIES.map(c => `<option value="${escapeHtml(c)}" ${billingCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+              </select>
+            </div>
+
+            ${filteredItems.length === 0
+              ? `<div class="py-12 text-center text-sm text-muted">No matching items found. Add items in <strong>Inventory &amp; Pricing</strong>.</div>`
+              : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[62vh] overflow-y-auto pr-1">
+                  ${filteredItems.map(item => {
+                    const inCart = cart.find(c => c.itemId === item.id);
+                    const outOfStock = Number(item.stock) <= 0;
+                    return `
+                      <div class="p-3.5 rounded-xl border ${inCart ? 'border-burgundy bg-blush/30' : 'border-sand bg-alabaster/40'} flex flex-col justify-between gap-2.5">
+                        <div>
+                          <div class="flex items-start justify-between gap-2">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-sand text-muted">${escapeHtml(item.category)}</span>
+                            <span class="text-xs font-medium ${outOfStock ? 'text-red-600' : 'text-muted'}">${outOfStock ? 'Out of Stock' : `${item.stock} in stock`}</span>
+                          </div>
+                          <h4 class="font-semibold text-sm text-charcoal mt-2 leading-snug">${escapeHtml(item.name)}</h4>
+                          <p class="text-xs text-muted mt-0.5">${escapeHtml(item.sku)}${item.variant ? ` • ${escapeHtml(item.variant)}` : ''}</p>
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-sand/60">
+                          <div>
+                            <p class="text-base font-bold text-burgundy">${formatINRCompact(item.sellingPrice)}</p>
+                            <p class="text-[10px] text-muted">Incl. ${item.gstRate}% GST</p>
+                          </div>
+                          <button
+                            onclick="addToCart('${item.id}')"
+                            ${outOfStock ? 'disabled' : ''}
+                            class="px-3.5 py-2 rounded-xl text-xs font-semibold transition ${outOfStock ? 'bg-sand text-muted cursor-not-allowed' : 'bg-burgundy text-white hover:bg-burgundy-dark shadow-sm'}"
+                          >
+                            ${inCart ? `Added (${inCart.qty}) +` : '+ Add'}
+                          </button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>`
+            }
+          </div>
+
+          <!-- Right: Bill Cart & Checkout -->
+          <div class="xl:col-span-5 bg-white rounded-2xl border border-sand p-4 sm:p-5 shadow-sm sticky top-4">
+            <div class="flex items-center justify-between pb-3 border-b border-sand">
+              <h3 class="font-serif text-lg font-bold text-charcoal">Current Bill</h3>
+              ${cart.length > 0 ? `<button onclick="clearCart()" class="text-xs text-red-700 hover:underline font-medium">Clear All</button>` : ''}
+            </div>
+
+            <!-- Customer Details -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3.5">
+              <input id="bill-customer-name" type="text" value="${escapeHtml(custNameVal)}" placeholder="Customer Name (optional)" class="px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              <input id="bill-customer-phone" type="tel" value="${escapeHtml(custPhoneVal)}" placeholder="Phone (optional)" class="px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+            </div>
+
+            <!-- Cart Items -->
+            <div class="mt-4 space-y-2.5 max-h-64 overflow-y-auto pr-1">
+              ${cart.length === 0
+                ? `<div class="py-10 text-center text-sm text-muted bg-alabaster/60 rounded-xl border border-dashed border-sand">Select items from the left to build a GST bill.</div>`
+                : cart.map(c => {
+                    const item = state.inventory.find(i => i.id === c.itemId);
+                    if (!item) return '';
+                    return `
+                      <div class="p-3 rounded-xl bg-alabaster/70 border border-sand flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="text-sm font-semibold text-charcoal truncate">${escapeHtml(item.name)}</p>
+                          <p class="text-xs text-muted">${formatINRCompact(item.sellingPrice)} × ${c.qty} • GST ${item.gstRate}%</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button onclick="updateCartQty('${item.id}', -1)" class="w-7 h-7 rounded-lg bg-white border border-sand text-charcoal font-bold hover:bg-sand/40">−</button>
+                          <span class="w-6 text-center text-sm font-semibold">${c.qty}</span>
+                          <button onclick="updateCartQty('${item.id}', 1)" class="w-7 h-7 rounded-lg bg-white border border-sand text-charcoal font-bold hover:bg-sand/40">+</button>
+                          <span class="w-16 text-right text-sm font-bold text-burgundy">${formatINRCompact(item.sellingPrice * c.qty)}</span>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')
+              }
+            </div>
+
+            <!-- Discount & Payment Mode -->
+            <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-sand">
+              <div>
+                <label class="block text-xs font-medium text-muted mb-1">Discount (₹)</label>
+                <input id="bill-discount" type="number" min="0" step="1" value="${discountVal}" oninput="recalcBillSummaryUI()" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-muted mb-1">Payment Mode</label>
+                <select id="bill-payment-mode" class="w-full px-3 py-2 rounded-xl border border-sand text-sm bg-white focus:outline-none focus:border-burgundy">
+                  <option value="UPI" ${payModeVal === 'UPI' ? 'selected' : ''}>UPI</option>
+                  <option value="Cash" ${payModeVal === 'Cash' ? 'selected' : ''}>Cash</option>
+                  <option value="Card" ${payModeVal === 'Card' ? 'selected' : ''}>Card</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- GST Summary -->
+            <div id="bill-summary-box" class="mt-4 p-4 rounded-xl bg-alabaster border border-sand space-y-1.5 text-sm">
+              ${renderBillSummaryInner(totals)}
+            </div>
+
+            <button
+              onclick="finalizeBill()"
+              ${cart.length === 0 ? 'disabled' : ''}
+              class="w-full mt-4 py-3 rounded-xl text-sm font-semibold transition shadow-sm ${cart.length === 0 ? 'bg-sand text-muted cursor-not-allowed' : 'bg-burgundy text-white hover:bg-burgundy-dark'}"
+            >
+              Generate Bill &amp; Open Tax Invoice
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function computeCartTotals(discount = 0) {
+      let subtotal = 0;
+      let totalCost = 0;
+
+      const detailed = cart.map(c => {
+        const item = state.inventory.find(i => i.id === c.itemId);
+        if (!item) return null;
+        const lineTotal = Number(item.sellingPrice) * c.qty;
+        subtotal += lineTotal;
+        totalCost += Number(item.costPrice) * c.qty;
+        return { item, qty: c.qty, lineTotal };
+      }).filter(Boolean);
+
+      const safeDiscount = Math.min(Math.max(0, Number(discount) || 0), subtotal);
+      const grandTotal = Math.max(0, subtotal - safeDiscount);
+      const discountRatio = subtotal > 0 ? grandTotal / subtotal : 1;
+
+      let taxableAmount = 0;
+      let gstAmount = 0;
+      detailed.forEach(d => {
+        const discountedLine = d.lineTotal * discountRatio;
+        const split = splitGstInclusive(discountedLine, d.item.gstRate);
+        taxableAmount += split.taxable;
+        gstAmount += split.gst;
+      });
+
+      const netProfit = taxableAmount - totalCost;
+      return { subtotal, discount: safeDiscount, taxableAmount, gstAmount, grandTotal, totalCost, netProfit };
+    }
+
+    function renderBillSummaryInner(t) {
+      return `
+        <div class="flex justify-between text-muted"><span>Subtotal (Incl. GST)</span><span>${formatINR(t.subtotal)}</span></div>
+        ${t.discount > 0 ? `<div class="flex justify-between text-emerald-700"><span>Discount</span><span>− ${formatINR(t.discount)}</span></div>` : ''}
+        <div class="flex justify-between text-xs text-muted pt-1 border-t border-sand/60"><span>Taxable Value</span><span>${formatINR(t.taxableAmount)}</span></div>
+        <div class="flex justify-between text-xs text-muted"><span>CGST (50%)</span><span>${formatINR(t.gstAmount / 2)}</span></div>
+        <div class="flex justify-between text-xs text-muted"><span>SGST (50%)</span><span>${formatINR(t.gstAmount / 2)}</span></div>
+        <div class="flex justify-between text-base font-bold text-burgundy pt-2 border-t border-sand"><span>Grand Total</span><span>${formatINR(t.grandTotal)}</span></div>
+      `;
+    }
+
+    function recalcBillSummaryUI() {
+      const discountVal = Number(document.getElementById('bill-discount')?.value) || 0;
+      const box = document.getElementById('bill-summary-box');
+      if (box) box.innerHTML = renderBillSummaryInner(computeCartTotals(discountVal));
+    }
+
+    function addToCart(itemId) {
+      const item = state.inventory.find(i => i.id === itemId);
+      if (!item || Number(item.stock) <= 0) {
+        showToast('Item is out of stock.', 'error');
+        return;
+      }
+      const existing = cart.find(c => c.itemId === itemId);
+      if (existing) {
+        if (existing.qty >= Number(item.stock)) {
+          showToast(`Only ${item.stock} pcs available in stock.`, 'info');
+          return;
+        }
+        existing.qty += 1;
+      } else {
+        cart.push({ itemId, qty: 1 });
+      }
+      updateBrandAndBadges(state);
+      renderBilling(document.getElementById('main-content'));
+    }
+
+    function updateCartQty(itemId, delta) {
+      const idx = cart.findIndex(c => c.itemId === itemId);
+      if (idx === -1) return;
+      const item = state.inventory.find(i => i.id === itemId);
+      const nextQty = cart[idx].qty + delta;
+      if (nextQty <= 0) {
+        cart.splice(idx, 1);
+      } else if (item && nextQty > Number(item.stock)) {
+        showToast(`Only ${item.stock} pcs available in stock.`, 'info');
+        return;
+      } else {
+        cart[idx].qty = nextQty;
+      }
+      updateBrandAndBadges(state);
+      renderBilling(document.getElementById('main-content'));
+    }
+
+    function clearCart() {
+      cart = [];
+      updateBrandAndBadges(state);
+      renderBilling(document.getElementById('main-content'));
+    }
+
+    function finalizeBill() {
+      if (cart.length === 0) return;
+
+      const customerName = (document.getElementById('bill-customer-name')?.value || '').trim() || 'Walk-in Customer';
+      const customerPhone = (document.getElementById('bill-customer-phone')?.value || '').trim();
+      const paymentMode = document.getElementById('bill-payment-mode')?.value || 'UPI';
+      const discount = Math.max(0, Number(document.getElementById('bill-discount')?.value) || 0);
+
+      const totals = computeCartTotals(discount);
+      const prefix = (state.settings.invoicePrefix || 'HOA').trim();
+      const billNo = `${prefix}-${state.settings.nextInvoiceNumber}`;
+
+      const billedItems = [];
+      for (const c of cart) {
+        const inv = state.inventory.find(i => i.id === c.itemId);
+        if (!inv) continue;
+        if (Number(inv.stock) < c.qty) {
+          showToast(`Insufficient stock for ${inv.name}.`, 'error');
+          return;
+        }
+        inv.stock = Math.max(0, Number(inv.stock) - c.qty);
+        billedItems.push({
+          itemId: inv.id,
+          sku: inv.sku,
+          name: inv.name,
+          category: inv.category,
+          qty: c.qty,
+          sellingPrice: Number(inv.sellingPrice),
+          costPrice: Number(inv.costPrice),
+          gstRate: Number(inv.gstRate),
+        });
+      }
+
+      const newBill = {
+        id: generateId('bill'),
+        billNo,
+        date: getTodayISO(),
+        customerName,
+        customerPhone,
+        paymentMode,
+        discount: totals.discount,
+        items: billedItems,
+        subtotal: Number(totals.subtotal.toFixed(2)),
+        taxableAmount: Number(totals.taxableAmount.toFixed(2)),
+        gstAmount: Number(totals.gstAmount.toFixed(2)),
+        grandTotal: Number(totals.grandTotal.toFixed(2)),
+        totalCost: Number(totals.totalCost.toFixed(2)),
+        netProfit: Number(totals.netProfit.toFixed(2)),
+      };
+
+      state.bills.unshift(newBill);
+      state.settings.nextInvoiceNumber = Number(state.settings.nextInvoiceNumber) + 1;
+      cart = [];
+      saveState(state);
+      renderBilling(document.getElementById('main-content'));
+      showToast(`Bill ${billNo} generated & stock updated!`);
+      openInvoiceModal(newBill.id);
+    }
+
+    // =========================================================================
+    // VIEW 3: INVENTORY & PRICING (INTERNAL REFERENCE WITH COST & PROFIT)
+    // =========================================================================
+    function renderInventory(container) {
+      const filtered = state.inventory.filter(item => {
+        const matchCat = invCategory === 'All' || item.category === invCategory;
+        const q = invSearch.trim().toLowerCase();
+        const matchQ = !q ||
+          item.name.toLowerCase().includes(q) ||
+          (item.sku || '').toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h2 class="font-serif text-2xl sm:text-3xl font-bold text-charcoal">Inventory &amp; Pricing</h2>
+            <p class="text-sm text-muted mt-0.5">Internal reference: track <strong>Cost Price</strong>, <strong>Selling Price (incl. GST)</strong>, and net margin.</p>
+          </div>
+          <button onclick="openItemModal()" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-sm font-medium hover:bg-burgundy-dark transition shadow-sm self-start sm:self-auto">
+            + Add New Item
+          </button>
+        </div>
+
+        <!-- Filters -->
+        <div class="bg-white rounded-2xl border border-sand p-4 mb-5 shadow-sm flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            value="${escapeHtml(invSearch)}"
+            oninput="invSearch = this.value; renderInventory(document.getElementById('main-content'));"
+            placeholder="Search by item name, SKU, or category..."
+            class="flex-1 px-4 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy"
+          />
+          <div class="flex flex-wrap gap-1.5">
+            ${['All', ...CATEGORIES].map(c => `
+              <button
+                onclick="invCategory = '${c}'; renderInventory(document.getElementById('main-content'));"
+                class="px-3 py-2 rounded-xl text-xs font-semibold transition ${invCategory === c ? 'bg-burgundy text-white' : 'bg-alabaster text-charcoal border border-sand hover:bg-sand/40'}"
+              >${escapeHtml(c)}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Inventory Table -->
+        <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
+          ${filtered.length === 0
+            ? `<div class="p-10 text-center text-sm text-muted">No inventory items found. Click <strong>+ Add New Item</strong> to add stock.</div>`
+            : `<div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="bg-alabaster border-b border-sand text-xs uppercase text-muted">
+                    <tr>
+                      <th class="px-4 py-3">Item &amp; SKU</th>
+                      <th class="px-4 py-3">Category</th>
+                      <th class="px-4 py-3 text-center">Stock</th>
+                      <th class="px-4 py-3 text-right">Cost Price</th>
+                      <th class="px-4 py-3 text-right">Selling (Incl. GST)</th>
+                      <th class="px-4 py-3 text-center">GST</th>
+                      <th class="px-4 py-3 text-right text-emerald-700">Net Profit/Pc</th>
+                      <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-sand/60">
+                    ${filtered.map(item => {
+                      const m = calcUnitMetrics(item.costPrice, item.sellingPrice, item.gstRate);
+                      const isLow = Number(item.stock) <= Number(item.lowStockThreshold ?? 3);
+                      return `
+                        <tr class="hover:bg-alabaster/50">
+                          <td class="px-4 py-3">
+                            <p class="font-semibold text-charcoal">${escapeHtml(item.name)}</p>
+                            <p class="text-xs text-muted">${escapeHtml(item.sku)}${item.variant ? ` • ${escapeHtml(item.variant)}` : ''}</p>
+                          </td>
+                          <td class="px-4 py-3">
+                            <span class="px-2.5 py-1 rounded-lg bg-alabaster border border-sand text-xs font-medium">${escapeHtml(item.category)}</span>
+                          </td>
+                          <td class="px-4 py-3">
+                            <div class="flex items-center justify-center gap-1.5">
+                              <button onclick="adjustStock('${item.id}', -1)" class="w-6 h-6 rounded-md border border-sand bg-white hover:bg-sand/40 text-xs font-bold">−</button>
+                              <span class="min-w-[2.2rem] text-center font-bold ${isLow ? 'text-amber-700' : 'text-charcoal'}">${item.stock}</span>
+                              <button onclick="adjustStock('${item.id}', 1)" class="w-6 h-6 rounded-md border border-sand bg-white hover:bg-sand/40 text-xs font-bold">+</button>
+                            </div>
+                          </td>
+                          <td class="px-4 py-3 text-right text-muted font-medium">${formatINRCompact(item.costPrice)}</td>
+                          <td class="px-4 py-3 text-right font-bold text-burgundy">${formatINRCompact(item.sellingPrice)}</td>
+                          <td class="px-4 py-3 text-center text-xs font-medium">${item.gstRate}%</td>
+                          <td class="px-4 py-3 text-right">
+                            <p class="font-semibold ${m.netProfit >= 0 ? 'text-emerald-700' : 'text-red-600'}">${formatINRCompact(m.netProfit)}</p>
+                            <p class="text-[11px] text-muted">${m.marginPct.toFixed(1)}% margin</p>
+                          </td>
+                          <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button onclick="openItemModal('${item.id}')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-charcoal hover:bg-sand/50">Edit</button>
+                            <button onclick="deleteItem('${item.id}')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-red-700 hover:bg-red-50">Delete</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>`
+          }
+        </div>
+      `;
+    }
+
+    function adjustStock(itemId, delta) {
+      const item = state.inventory.find(i => i.id === itemId);
+      if (!item) return;
+      item.stock = Math.max(0, Number(item.stock) + delta);
+      saveState(state);
+      renderInventory(document.getElementById('main-content'));
+    }
+
+    function openItemModal(itemId = null) {
+      const item = itemId ? state.inventory.find(i => i.id === itemId) : null;
+      const isEdit = Boolean(item);
+      const defaultCat = item ? item.category : 'Kurtis';
+      const defaultGst = item ? item.gstRate : (defaultCat === 'Hair Clutches' ? 12 : 5);
+
+      openModal(isEdit ? 'Edit Inventory Item' : 'Add New Inventory Item', `
+        <form onsubmit="saveItemForm(event, '${item ? item.id : ''}')" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-charcoal mb-1">Product Name *</label>
+              <input id="item-name" type="text" required value="${escapeHtml(item ? item.name : '')}" placeholder="e.g., Pastel Cotton Anarkali Kurti" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-charcoal mb-1">Category *</label>
+              <select id="item-category" onchange="suggestGstByCategory(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm bg-white focus:outline-none focus:border-burgundy">
+                ${CATEGORIES.map(c => `<option value="${escapeHtml(c)}" ${defaultCat === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-charcoal mb-1">SKU / Code</label>
+              <input id="item-sku" type="text" value="${escapeHtml(item ? item.sku : `HOA-${String(state.inventory.length + 1).padStart(3, '0')}`)}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-charcoal mb-1">Size / Variant</label>
+              <input id="item-variant" type="text" value="${escapeHtml(item ? item.variant : '')}" placeholder="e.g., M / L or Pearl Gold" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-semibold text-charcoal mb-1">Stock Qty *</label>
+                <input id="item-stock" type="number" min="0" required value="${item ? item.stock : 10}" class="w-full px-3 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-charcoal mb-1">Low Alert At</label>
+                <input id="item-low" type="number" min="0" value="${item ? (item.lowStockThreshold ?? 3) : 3}" class="w-full px-3 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Internal Pricing & GST Section -->
+          <div class="p-4 rounded-xl bg-alabaster border border-sand space-y-3">
+            <p class="text-xs font-bold uppercase tracking-wider text-burgundy">Pricing &amp; GST (Internal Reference)</p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-charcoal mb-1">Cost Price (₹) *</label>
+                <input id="item-cost" type="number" min="0" step="0.01" required value="${item ? item.costPrice : ''}" oninput="updateItemMarginPreview()" placeholder="Internal only" class="w-full px-3 py-2 rounded-xl border border-sand bg-white text-sm focus:outline-none focus:border-burgundy" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-charcoal mb-1">Selling Price Incl. GST (₹) *</label>
+                <input id="item-sell" type="number" min="0" step="0.01" required value="${item ? item.sellingPrice : ''}" oninput="updateItemMarginPreview()" placeholder="Customer MRP" class="w-full px-3 py-2 rounded-xl border border-sand bg-white text-sm focus:outline-none focus:border-burgundy" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-charcoal mb-1">GST Rate (%)</label>
+                <select id="item-gst" onchange="updateItemMarginPreview()" class="w-full px-3 py-2 rounded-xl border border-sand bg-white text-sm focus:outline-none focus:border-burgundy">
+                  ${GST_RATES.map(r => `<option value="${r}" ${Number(defaultGst) === r ? 'selected' : ''}>${r}% GST</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div id="item-margin-preview" class="text-xs text-muted pt-2 border-t border-sand/70"></div>
+          </div>
+
+          <div class="flex justify-end gap-2.5 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-sand text-sm font-medium text-charcoal hover:bg-alabaster">Cancel</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark shadow-sm">${isEdit ? 'Save Changes' : 'Add to Inventory'}</button>
+          </div>
+        </form>
+      `);
+      updateItemMarginPreview();
+    }
+
+    function suggestGstByCategory(cat) {
+      const gstEl = document.getElementById('item-gst');
+      if (!gstEl) return;
+      gstEl.value = cat === 'Hair Clutches' ? '12' : '5';
+      updateItemMarginPreview();
+    }
+
+    function updateItemMarginPreview() {
+      const cost = Number(document.getElementById('item-cost')?.value) || 0;
+      const sell = Number(document.getElementById('item-sell')?.value) || 0;
+      const gst = Number(document.getElementById('item-gst')?.value) || 0;
+      const box = document.getElementById('item-margin-preview');
+      if (!box) return;
+      if (sell <= 0) {
+        box.innerHTML = 'Enter Cost Price and Selling Price to preview GST breakup &amp; net profit.';
+        return;
+      }
+      const m = calcUnitMetrics(cost, sell, gst);
+      box.innerHTML = `
+        Base Rate (ex-GST): <strong>${formatINR(m.taxable)}</strong> •
+        GST (${gst}%): <strong>${formatINR(m.gst)}</strong> •
+        Net Profit/pc: <strong class="${m.netProfit >= 0 ? 'text-emerald-700' : 'text-red-600'}">${formatINR(m.netProfit)} (${m.marginPct.toFixed(1)}%)</strong>
+      `;
+    }
+
+    function saveItemForm(event, existingId) {
+      event.preventDefault();
+      const payload = {
+        id: existingId || generateId('inv'),
+        name: document.getElementById('item-name').value.trim(),
+        category: document.getElementById('item-category').value,
+        sku: document.getElementById('item-sku').value.trim() || 'HOA-ITEM',
+        variant: document.getElementById('item-variant').value.trim(),
+        stock: Math.max(0, Number(document.getElementById('item-stock').value) || 0),
+        lowStockThreshold: Math.max(0, Number(document.getElementById('item-low').value) || 0),
+        costPrice: Math.max(0, Number(document.getElementById('item-cost').value) || 0),
+        sellingPrice: Math.max(0, Number(document.getElementById('item-sell').value) || 0),
+        gstRate: Number(document.getElementById('item-gst').value) || 0,
+      };
+
+      if (existingId) {
+        const idx = state.inventory.findIndex(i => i.id === existingId);
+        if (idx !== -1) state.inventory[idx] = payload;
+        showToast('Item updated!');
+      } else {
+        state.inventory.unshift(payload);
+        showToast('New item added to inventory!');
+      }
+
+      saveState(state);
+      closeModal();
+      renderCurrentView();
+    }
+
+    function deleteItem(itemId) {
+      const item = state.inventory.find(i => i.id === itemId);
+      if (!item) return;
+      showConfirm(
+        'Delete Inventory Item',
+        `Remove "${item.name}" from your inventory? Past bills will remain intact.`,
+        () => {
+          state.inventory = state.inventory.filter(i => i.id !== itemId);
+          cart = cart.filter(c => c.itemId !== itemId);
+          saveState(state);
+          renderCurrentView();
+          showToast('Item deleted.');
+        },
+        'Delete'
+      );
+    }
+
+    // =========================================================================
+    // VIEW 4: BILL HISTORY & PRINTABLE / PDF TAX INVOICE
+    // =========================================================================
+    function renderBills(container) {
+      const q = billsSearch.trim().toLowerCase();
+      const filtered = state.bills.filter(b =>
+        !q ||
+        (b.billNo || '').toLowerCase().includes(q) ||
+        (b.customerName || '').toLowerCase().includes(q) ||
+        (b.customerPhone || '').toLowerCase().includes(q) ||
+        (b.date || '').includes(q)
+      );
+
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h2 class="font-serif text-2xl sm:text-3xl font-bold text-charcoal">Bill History</h2>
+            <p class="text-sm text-muted mt-0.5">View, print, or save PDF copies of past GST Tax Invoices.</p>
+          </div>
+          <button onclick="exportBillsCsv()" class="px-4 py-2.5 rounded-xl border border-sand bg-white text-charcoal text-sm font-medium hover:bg-alabaster transition shadow-sm self-start sm:self-auto">
+            Export Bills (.csv)
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sand p-4 mb-5 shadow-sm">
+          <input
+            type="text"
+            value="${escapeHtml(billsSearch)}"
+            oninput="billsSearch = this.value; renderBills(document.getElementById('main-content'));"
+            placeholder="Search by Bill No, customer name, phone, or date (YYYY-MM-DD)..."
+            class="w-full px-4 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy"
+          />
+        </div>
+
+        <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
+          ${filtered.length === 0
+            ? `<div class="p-10 text-center text-sm text-muted">No bills found.</div>`
+            : `<div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="bg-alabaster border-b border-sand text-xs uppercase text-muted">
+                    <tr>
+                      <th class="px-4 py-3">Bill No</th>
+                      <th class="px-4 py-3">Date</th>
+                      <th class="px-4 py-3">Customer</th>
+                      <th class="px-4 py-3">Items</th>
+                      <th class="px-4 py-3 text-right">GST</th>
+                      <th class="px-4 py-3 text-right">Grand Total</th>
+                      <th class="px-4 py-3 text-right text-emerald-700">Net Profit</th>
+                      <th class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-sand/60">
+                    ${filtered.map(b => `
+                      <tr class="hover:bg-alabaster/50">
+                        <td class="px-4 py-3 font-semibold text-burgundy">${escapeHtml(b.billNo)}</td>
+                        <td class="px-4 py-3 text-muted">${escapeHtml(b.date)}</td>
+                        <td class="px-4 py-3">
+                          <p class="font-medium text-charcoal">${escapeHtml(b.customerName || 'Walk-in Customer')}</p>
+                          ${b.customerPhone ? `<p class="text-xs text-muted">${escapeHtml(b.customerPhone)}</p>` : ''}
+                        </td>
+                        <td class="px-4 py-3 text-muted">${b.items.reduce((s, i) => s + i.qty, 0)} pcs</td>
+                        <td class="px-4 py-3 text-right text-muted">${formatINR(b.gstAmount)}</td>
+                        <td class="px-4 py-3 text-right font-bold text-charcoal">${formatINR(b.grandTotal)}</td>
+                        <td class="px-4 py-3 text-right font-semibold text-emerald-700">${formatINR(b.netProfit)}</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                          <button onclick="openInvoiceModal('${b.id}')" class="px-3 py-1.5 rounded-lg bg-blush text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition">Invoice / PDF</button>
+                          <button onclick="deleteBill('${b.id}')" class="px-2.5 py-1.5 rounded-lg text-xs text-red-700 hover:bg-red-50 transition">Delete</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>`
+          }
+        </div>
+      `;
+    }
+
+    function deleteBill(billId) {
+      const b = state.bills.find(x => x.id === billId);
+      if (!b) return;
+      showConfirm(
+        `Delete Bill ${b.billNo}`,
+        'Delete this bill from history and restore the sold quantities back into inventory?',
+        () => {
+          (b.items || []).forEach(line => {
+            const inv = state.inventory.find(i => i.id === line.itemId);
+            if (inv) inv.stock = Number(inv.stock) + Number(line.qty);
+          });
+          state.bills = state.bills.filter(x => x.id !== billId);
+          saveState(state);
+          renderCurrentView();
+          showToast(`Bill ${b.billNo} deleted & stock restored.`);
+        },
+        'Delete & Restore Stock'
+      );
+    }
+
+    function openInvoiceModal(billId) {
+      const b = state.bills.find(x => x.id === billId);
+      if (!b) return;
+      activeInvoiceBillId = billId;
+
+      const s = state.settings;
+      const rowsHtml = (b.items || []).map((it, idx) => `
+        <tr class="border-b border-sand/70">
+          <td class="py-2.5 px-2 text-xs text-muted">${idx + 1}</td>
+          <td class="py-2.5 px-2">
+            <p class="font-medium text-charcoal text-xs sm:text-sm">${escapeHtml(it.name)}</p>
+            <p class="text-[11px] text-muted">${escapeHtml(it.category || '')}${it.sku ? ` • ${escapeHtml(it.sku)}` : ''}</p>
+          </td>
+          <td class="py-2.5 px-2 text-center text-xs sm:text-sm">${it.qty}</td>
+          <td class="py-2.5 px-2 text-right text-xs sm:text-sm">${formatINR(it.sellingPrice)}</td>
+          <td class="py-2.5 px-2 text-center text-xs">${it.gstRate}%</td>
+          <td class="py-2.5 px-2 text-right font-semibold text-xs sm:text-sm">${formatINR(it.sellingPrice * it.qty)}</td>
+        </tr>
+      `).join('');
+
+      openModal(`Tax Invoice — ${b.billNo}`, `
+        <div id="printable-invoice" class="bg-white text-charcoal p-2 sm:p-4">
+          <!-- Invoice Store Header -->
+          <div class="flex flex-col sm:flex-row justify-between items-start gap-4 pb-4 border-b-2 border-burgundy">
+            <div class="flex items-start gap-3.5">
+              ${getLogoSvg('w-16 h-16', 'badge')}
+              <div>
+                <h2 class="font-serif text-2xl font-bold text-burgundy tracking-wide">${escapeHtml(s.storeName)}</h2>
+                ${s.tagline ? `<p class="text-xs italic text-gold mt-0.5">${escapeHtml(s.tagline)}</p>` : ''}
+                <p class="text-xs text-muted mt-1.5 max-w-sm leading-relaxed">${escapeHtml(s.address)}</p>
+                <p class="text-xs text-muted mt-1">
+                  Ph: ${escapeHtml(s.phone)}${s.email ? ` • ${escapeHtml(s.email)}` : ''}
+                </p>
+                ${s.instagram ? `<p class="text-xs text-muted">Insta: ${escapeHtml(s.instagram)}</p>` : ''}
+                ${s.gstin ? `<p class="text-xs font-semibold text-charcoal mt-1">GSTIN: ${escapeHtml(s.gstin)}</p>` : ''}
+              </div>
+            </div>
+            <div class="sm:text-right shrink-0">
+              <span class="inline-block px-3 py-1 rounded-full bg-blush text-burgundy text-[11px] font-bold tracking-widest uppercase">TAX INVOICE</span>
+              <p class="text-base font-bold text-charcoal mt-2">${escapeHtml(b.billNo)}</p>
+              <p class="text-xs text-muted mt-0.5">Date: ${escapeHtml(b.date)}</p>
+              <p class="text-xs text-muted">Payment: <strong class="text-charcoal">${escapeHtml(b.paymentMode)}</strong></p>
+            </div>
+          </div>
+
+          <!-- Customer Strip -->
+          <div class="flex flex-wrap justify-between items-center gap-2 py-3 border-b border-sand text-xs">
+            <div>
+              <span class="text-muted">Billed To:</span>
+              <strong class="text-charcoal ml-1">${escapeHtml(b.customerName || 'Walk-in Customer')}</strong>
+              ${b.customerPhone ? `<span class="text-muted ml-1">(${escapeHtml(b.customerPhone)})</span>` : ''}
+            </div>
+            <div class="text-muted italic">All rates are inclusive of GST</div>
+          </div>
+
+          <!-- Items Table -->
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-alabaster border-y border-sand text-[11px] uppercase tracking-wider text-muted">
+                  <th class="py-2 px-2">#</th>
+                  <th class="py-2 px-2">Item Description</th>
+                  <th class="py-2 px-2 text-center">Qty</th>
+                  <th class="py-2 px-2 text-right">Rate (Incl. GST)</th>
+                  <th class="py-2 px-2 text-center">GST %</th>
+                  <th class="py-2 px-2 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Totals & GST Breakup -->
+          <div class="mt-4 flex justify-end">
+            <div class="w-full sm:w-72 space-y-1.5 text-xs sm:text-sm">
+              <div class="flex justify-between text-muted"><span>Subtotal (Incl. GST)</span><span>${formatINR(b.subtotal)}</span></div>
+              ${b.discount > 0 ? `<div class="flex justify-between text-emerald-700"><span>Discount</span><span>− ${formatINR(b.discount)}</span></div>` : ''}
+              <div class="flex justify-between text-xs text-muted pt-1.5 border-t border-sand"><span>Taxable Value</span><span>${formatINR(b.taxableAmount)}</span></div>
+              <div class="flex justify-between text-xs text-muted"><span>CGST (50%)</span><span>${formatINR(b.gstAmount / 2)}</span></div>
+              <div class="flex justify-between text-xs text-muted"><span>SGST (50%)</span><span>${formatINR(b.gstAmount / 2)}</span></div>
+              <div class="flex justify-between text-base font-bold text-burgundy pt-2 border-t-2 border-burgundy">
+                <span>Grand Total (Incl. GST)</span>
+                <span>${formatINR(b.grandTotal)}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bank Details & Footer -->
+          <div class="mt-6 pt-4 border-t border-sand flex flex-col sm:flex-row justify-between gap-4 text-[11px] text-muted">
+            <div>
+              <p class="font-semibold text-charcoal uppercase tracking-wider text-[10px]">Bank Details for UPI / NEFT</p>
+              <p class="mt-0.5">${escapeHtml(s.bankName || '')}</p>
+              <p>A/C No: <strong class="text-charcoal">${escapeHtml(s.bankAccount || '')}</strong> • IFSC: <strong class="text-charcoal">${escapeHtml(s.bankIfsc || '')}</strong></p>
+            </div>
+            <div class="sm:text-right">
+              <p class="font-semibold text-charcoal">For ${escapeHtml(s.storeName)}</p>
+              <p class="mt-4 text-[10px] italic">Authorized Signatory</p>
+            </div>
+          </div>
+          ${s.invoiceFooter ? `<p class="mt-4 pt-3 border-t border-sand/60 text-center text-[11px] text-muted">${escapeHtml(s.invoiceFooter)}</p>` : ''}
+        </div>
+
+        <!-- Invoice Action Buttons -->
+        <div class="mt-5 pt-4 border-t border-sand flex flex-wrap items-center justify-end gap-2.5">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-sand text-sm font-medium text-charcoal hover:bg-alabaster transition">Close</button>
+          <button type="button" onclick="downloadInvoiceHtml()" class="px-4 py-2 rounded-xl border border-burgundy text-burgundy text-sm font-medium hover:bg-blush transition">Download (.html)</button>
+          <button type="button" onclick="downloadInvoicePdf()" class="px-4 py-2 rounded-xl bg-gold text-white text-sm font-semibold hover:opacity-95 transition shadow-sm">Save PDF</button>
+          <button type="button" onclick="printActiveInvoice()" class="px-4 py-2 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm">Print</button>
+        </div>
+      `, 'max-w-3xl');
+    }
+
+    function printActiveInvoice() {
+      const invoiceEl = document.getElementById('printable-invoice');
+      const stage = document.getElementById('print-stage');
+      if (!invoiceEl || !stage) return;
+      stage.innerHTML = invoiceEl.outerHTML;
+      window.print();
+      setTimeout(() => { stage.innerHTML = ''; }, 1000);
+    }
+
+    function downloadInvoicePdf() {
+      const invoiceEl = document.getElementById('printable-invoice');
+      const b = state.bills.find(x => x.id === activeInvoiceBillId);
+      if (!invoiceEl || !b) return;
+      if (typeof html2pdf === 'undefined') {
+        showToast('PDF library still loading — try Download (.html) or Print.', 'info');
+        return;
+      }
+      showToast('Generating PDF invoice...', 'info');
+      const opt = {
+        margin: 10,
+        filename: `Invoice_${b.billNo}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      };
+      html2pdf().set(opt).from(invoiceEl).save().then(() => {
+        showToast(`Saved Invoice_${b.billNo}.pdf`);
+      }).catch(() => {
+        showToast('Could not generate PDF. Use Download (.html) instead.', 'error');
+      });
+    }
+
+    function downloadInvoiceHtml() {
+      const invoiceEl = document.getElementById('printable-invoice');
+      const b = state.bills.find(x => x.id === activeInvoiceBillId);
+      if (!invoiceEl || !b) return;
+      const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tax Invoice ${escapeHtml(b.billNo)} — ${escapeHtml(state.settings.storeName)}</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <style>
+    body { font-family: Inter, system-ui, sans-serif; padding: 24px; background: #fff; color: #2A2422; }
+    .text-burgundy { color: #6B1D35; }
+    .border-burgundy { border-color: #6B1D35; }
+    .bg-blush { background-color: #F9ECEF; }
+    .bg-alabaster { background-color: #FAF7F4; }
+    .border-sand { border-color: #E8DFD5; }
+    .text-gold { color: #B08A48; }
+    .text-muted { color: #746763; }
+    @media print { * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }
+  </style>
+</head>
+<body onload="window.print()">
+  <div style="max-width: 780px; margin: 0 auto;">${invoiceEl.innerHTML}</div>
+</body>
+</html>`;
+      triggerDownload(html, `Invoice_${b.billNo}.html`, 'text/html');
+      showToast(`Downloaded Invoice_${b.billNo}.html`);
+    }
+
+    // =========================================================================
+    // VIEW 5: SETTINGS, LOGO UPLOAD & LOCAL BACKUP
+    // =========================================================================
+    function renderSettings(container) {
+      const s = state.settings;
+      container.innerHTML = `
+        <div class="mb-6">
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-charcoal">Settings &amp; Backup</h2>
+          <p class="text-sm text-muted mt-0.5">Manage your store profile, official logo, GST/bank details, and local data backups.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Store Profile & Logo -->
+          <div class="bg-white rounded-2xl border border-sand p-6 shadow-sm">
+            <div class="flex flex-col items-center text-center p-5 mb-4 rounded-xl bg-[#F29595] text-[#FCE27C] shadow-sm">
+              ${getLogoSvg(s.customLogo ? 'w-36 h-24' : 'w-20 h-20', s.customLogo ? 'banner' : 'badge')}
+              ${s.customLogo ? '' : `
+                <p class="mt-2.5 text-xl font-medium tracking-[0.14em] uppercase" style="font-family: 'Cinzel', 'Playfair Display', Georgia, serif;">${escapeHtml(s.storeName)}</p>
+                <p class="text-[10px] tracking-[0.26em] uppercase mt-1 opacity-95">${escapeHtml(s.tagline || 'Designed for the Divine in You')}</p>
+              `}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-5 pb-4 border-b border-sand">
+              <span class="text-xs text-muted">Want to use your exact logo photo file?</span>
+              <div class="flex items-center gap-2">
+                <label class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-medium bg-alabaster hover:bg-sand/60 border border-sand text-charcoal transition">
+                  Upload Logo Image
+                  <input type="file" accept="image/*" class="hidden" onchange="handleLogoUpload(event)" />
+                </label>
+                ${s.customLogo ? `<button type="button" onclick="clearCustomLogo()" class="px-2.5 py-1.5 rounded-lg text-xs text-red-700 hover:bg-red-50 transition">Reset</button>` : ''}
+              </div>
+            </div>
+
+            <h3 class="font-serif text-lg font-semibold text-charcoal mb-4">Store, GST &amp; Bank Details</h3>
+            <form onsubmit="saveSettingsForm(event)" class="space-y-3.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Store Name</label>
+                  <input id="set-name" type="text" required value="${escapeHtml(s.storeName)}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Tagline</label>
+                  <input id="set-tagline" type="text" value="${escapeHtml(s.tagline || '')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">GSTIN</label>
+                  <input id="set-gstin" type="text" value="${escapeHtml(s.gstin || '')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Phone</label>
+                  <input id="set-phone" type="text" value="${escapeHtml(s.phone || '')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-charcoal mb-1">Store Address</label>
+                <textarea id="set-address" rows="2" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy">${escapeHtml(s.address || '')}</textarea>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Email</label>
+                  <input id="set-email" type="email" value="${escapeHtml(s.email || '')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Instagram</label>
+                  <input id="set-insta" type="text" value="${escapeHtml(s.instagram || '')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Bank &amp; Branch</label>
+                  <input id="set-bank" type="text" value="${escapeHtml(s.bankName || '')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Account No</label>
+                  <input id="set-acc" type="text" value="${escapeHtml(s.bankAccount || '')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">IFSC Code</label>
+                  <input id="set-ifsc" type="text" value="${escapeHtml(s.bankIfsc || '')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Invoice Prefix</label>
+                  <input id="set-prefix" type="text" value="${escapeHtml(s.invoicePrefix || 'HOA')}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">Next Bill Number</label>
+                  <input id="set-next-num" type="number" min="1" value="${s.nextInvoiceNumber || 1001}" class="w-full px-3 py-2 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm">
+                Save Store Settings
+              </button>
+            </form>
+          </div>
+
+          <!-- Backup, Exports & Reset -->
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-sand p-6 shadow-sm">
+              <h3 class="font-serif text-lg font-semibold text-charcoal mb-2">Backup &amp; Restore Data</h3>
+              <p class="text-xs text-muted mb-4">All data is stored privately on this device. Export a JSON backup regularly or to transfer data between your laptop and phone.</p>
+              <div class="space-y-2.5">
+                <button onclick="exportBackupJson()" class="w-full py-2.5 px-4 rounded-xl bg-alabaster border border-sand text-charcoal text-sm font-medium hover:bg-sand/50 transition text-left flex items-center justify-between">
+                  <span>Export Full Backup (.json)</span>
+                  <span class="text-xs text-burgundy font-semibold">Download</span>
+                </button>
+                <label class="w-full py-2.5 px-4 rounded-xl bg-alabaster border border-sand text-charcoal text-sm font-medium hover:bg-sand/50 transition flex items-center justify-between cursor-pointer">
+                  <span>Import Backup (.json)</span>
+                  <span class="text-xs text-burgundy font-semibold">Choose File</span>
+                  <input type="file" accept=".json" class="hidden" onchange="importBackupJson(event)" />
+                </label>
+                <button onclick="exportInventoryCsv()" class="w-full py-2.5 px-4 rounded-xl bg-alabaster border border-sand text-charcoal text-sm font-medium hover:bg-sand/50 transition text-left flex items-center justify-between">
+                  <span>Export Inventory Sheet (.csv)</span>
+                  <span class="text-xs text-muted">Excel Ready</span>
+                </button>
+                <button onclick="exportBillsCsv()" class="w-full py-2.5 px-4 rounded-xl bg-alabaster border border-sand text-charcoal text-sm font-medium hover:bg-sand/50 transition text-left flex items-center justify-between">
+                  <span>Export Sales &amp; GST Report (.csv)</span>
+                  <span class="text-xs text-muted">Excel Ready</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-6 shadow-sm">
+              <h3 class="font-serif text-lg font-semibold text-charcoal mb-2">Data Management</h3>
+              <p class="text-xs text-muted mb-4">Clear sample data when you're ready to enter your real store stock, or reload demo items to test.</p>
+              <div class="flex flex-wrap gap-2.5">
+                <button onclick="startFreshData()" class="px-4 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition">
+                  Clear Sample Data / Start Fresh
+                </button>
+                <button onclick="restoreDemoData()" class="px-4 py-2 rounded-xl border border-sand bg-alabaster text-charcoal text-xs font-semibold hover:bg-sand/50 transition">
+                  Restore Demo Data
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function saveSettingsForm(event) {
+      event.preventDefault();
+      state.settings = {
+        ...state.settings,
+        storeName: document.getElementById('set-name').value.trim() || 'House of Akruthi',
+        tagline: document.getElementById('set-tagline').value.trim(),
+        gstin: document.getElementById('set-gstin').value.trim(),
+        phone: document.getElementById('set-phone').value.trim(),
+        address: document.getElementById('set-address').value.trim(),
+        email: document.getElementById('set-email').value.trim(),
+        instagram: document.getElementById('set-insta').value.trim(),
+        bankName: document.getElementById('set-bank').value.trim(),
+        bankAccount: document.getElementById('set-acc').value.trim(),
+        bankIfsc: document.getElementById('set-ifsc').value.trim(),
+        invoicePrefix: document.getElementById('set-prefix').value.trim() || 'HOA',
+        nextInvoiceNumber: Math.max(1, Number(document.getElementById('set-next-num').value) || 1001),
+      };
+      saveState(state);
+      renderCurrentView();
+      showToast('Store settings saved!');
+    }
+
+    // =========================================================================
+    // EXPORTS, IMPORTS & RESET
+    // =========================================================================
+    function triggerDownload(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportBackupJson() {
+      const filename = `house_of_akruthi_backup_${getTodayISO()}.json`;
+      triggerDownload(JSON.stringify(state, null, 2), filename, 'application/json');
+      showToast('Full backup downloaded!');
+    }
+
+    function importBackupJson(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || !Array.isArray(parsed.inventory) || !Array.isArray(parsed.bills)) {
+            throw new Error('Invalid backup format');
+          }
+          state = {
+            settings: { ...OFFICIAL_DEFAULTS, ...(parsed.settings || {}) },
+            inventory: parsed.inventory,
+            bills: parsed.bills,
+          };
+          cart = [];
+          saveState(state);
+          renderCurrentView();
+          showToast('Backup restored successfully!');
+        } catch (err) {
+          showToast('Invalid backup file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function csvCell(val) {
+      const s = String(val ?? '');
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+
+    function exportInventoryCsv() {
+      const headers = ['SKU', 'Product Name', 'Category', 'Variant', 'Stock', 'Cost Price', 'Selling Price (Incl GST)', 'GST %', 'Net Profit/Pc'];
+      const rows = state.inventory.map(i => {
+        const m = calcUnitMetrics(i.costPrice, i.sellingPrice, i.gstRate);
+        return [i.sku, i.name, i.category, i.variant, i.stock, i.costPrice, i.sellingPrice, i.gstRate, m.netProfit.toFixed(2)].map(csvCell).join(',');
+      });
+      triggerDownload([headers.join(','), ...rows].join('\n'), `house_of_akruthi_inventory_${getTodayISO()}.csv`, 'text/csv');
+      showToast('Inventory CSV exported!');
+    }
+
+    function exportBillsCsv() {
+      const headers = ['Bill No', 'Date', 'Customer Name', 'Phone', 'Payment Mode', 'Subtotal', 'Discount', 'Taxable Value', 'GST Amount', 'Grand Total', 'Total Cost', 'Net Profit'];
+      const rows = state.bills.map(b => [
+        b.billNo, b.date, b.customerName, b.customerPhone, b.paymentMode,
+        b.subtotal, b.discount, b.taxableAmount, b.gstAmount, b.grandTotal, b.totalCost, b.netProfit,
+      ].map(csvCell).join(','));
+      triggerDownload([headers.join(','), ...rows].join('\n'), `house_of_akruthi_bills_${getTodayISO()}.csv`, 'text/csv');
+      showToast('Sales & GST CSV exported!');
+    }
+
+    function startFreshData() {
+      showConfirm(
+        'Clear All Sample Data',
+        'This will remove all inventory items and bills while keeping your House of Akruthi store, GST, bank details, and logo intact. Continue?',
+        () => {
+          state.inventory = [];
+          state.bills = [];
+          state.settings.nextInvoiceNumber = 1001;
+          cart = [];
+          saveState(state);
+          switchView('inventory');
+          showToast('Cleared! Ready for your real store inventory.');
+        },
+        'Clear & Start Fresh'
+      );
+    }
+
+    function restoreDemoData() {
+      showConfirm(
+        'Restore Demo Data',
+        'Replace current inventory and bills with sample House of Akruthi items and bills?',
+        () => {
+          const customLogo = state.settings.customLogo;
+          state = createDemoState();
+          if (customLogo) state.settings.customLogo = customLogo;
+          cart = [];
+          saveState(state);
+          switchView('dashboard');
+          showToast('Demo data restored.');
+        },
+        'Restore Demo'
+      );
+    }
+
+    // =========================================================================
+    // INITIALIZE APPLICATION
+    // =========================================================================
+    function initApp() {
+      state = loadState();
+      switchView('dashboard');
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
