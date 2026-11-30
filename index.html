@@ -282,12 +282,12 @@
     // so your laptop and mobile sync automatically in real time.
     // =========================================================================
     const SELF_HOSTED_FIREBASE_CONFIG = {
-      apiKey: "",
-      authDomain: "",
-      projectId: "",
-      storageBucket: "",
-      messagingSenderId: "",
-      appId: "",
+      apiKey: "AIzaSyAzRwWxEKzaxNlOalWpJZphEwnK7JJjE8Q",
+      authDomain: "houseofakruthiballari.firebaseapp.com",
+      projectId: "houseofakruthiballari",
+      storageBucket: "houseofakruthiballari.firebasestorage.app",
+      messagingSenderId: "111402564622",
+      appId: "1:111402564622:web:f9eda2756d3e9e96d2d05f",
     };
 
     // =========================================================================
@@ -544,9 +544,10 @@
     }
 
     async function initCloudSync() {
-      const activeConfig = envFirebaseConfig && envFirebaseConfig.apiKey
-        ? envFirebaseConfig
-        : (SELF_HOSTED_FIREBASE_CONFIG && SELF_HOSTED_FIREBASE_CONFIG.apiKey ? SELF_HOSTED_FIREBASE_CONFIG : null);
+      const usingSelfHosted = Boolean(SELF_HOSTED_FIREBASE_CONFIG && SELF_HOSTED_FIREBASE_CONFIG.apiKey);
+      const activeConfig = usingSelfHosted
+        ? SELF_HOSTED_FIREBASE_CONFIG
+        : (envFirebaseConfig && envFirebaseConfig.apiKey ? envFirebaseConfig : null);
 
       if (!activeConfig) {
         setCloudStatus(false, 'Single-Session (Add Config for Sync)');
@@ -558,9 +559,14 @@
         auth = getAuth(app);
         db = getFirestore(app);
 
-        // RULE 3: Authenticate FIRST before any Firestore listeners or writes
-        if (initialAuthToken) {
-          await signInWithCustomToken(auth, initialAuthToken);
+        // Authenticate FIRST before any Firestore listeners or writes.
+        // Only use the environment custom token when connected to the default sandbox project.
+        if (!usingSelfHosted && initialAuthToken) {
+          try {
+            await signInWithCustomToken(auth, initialAuthToken);
+          } catch (tokenErr) {
+            await signInAnonymously(auth);
+          }
         } else {
           await signInAnonymously(auth);
         }
