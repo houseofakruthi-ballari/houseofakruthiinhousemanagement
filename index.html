@@ -218,7 +218,7 @@
   <!-- Toast Notification -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Store PIN Lock Screen -->
+  <!-- Store PIN & Face ID Lock Screen -->
   <div id="pin-lock-screen" class="fixed inset-0 z-[80] bg-alabaster/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl border border-sand shadow-2xl w-full max-w-sm p-6 sm:p-7 text-center">
       <div class="flex justify-center mb-3">
@@ -230,9 +230,28 @@
         <span id="lock-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
         <span id="lock-sync-label">Connecting Sync...</span>
       </div>
-      <p class="text-xs text-muted mt-3">Enter your <strong>Store PIN</strong> to access inventory, cost prices &amp; billing.</p>
+      <p class="text-xs text-muted mt-3">Use <strong>Face ID</strong> or your <strong>Store PIN</strong> to access inventory &amp; billing.</p>
 
-      <div class="mt-4">
+      <!-- Face ID / Biometric Quick Unlock Button -->
+      <div id="faceid-unlock-box" class="mt-3.5 hidden">
+        <button
+          type="button"
+          onclick="unlockWithFaceId()"
+          class="w-full py-2.5 px-4 rounded-2xl border-2 border-burgundy/25 bg-blush/50 hover:bg-blush text-burgundy text-xs font-bold flex items-center justify-center gap-2 transition"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 3H5a2 2 0 00-2 2v3m13-5h3a2 2 0 012 2v3M3 16v3a2 2 0 002 2h3m13-5v3a2 2 0 01-2 2h-3M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 005 0" />
+          </svg>
+          <span>Unlock with Face ID / Biometrics</span>
+        </button>
+        <div class="flex items-center gap-2 my-2.5">
+          <div class="h-px bg-sand flex-1"></div>
+          <span class="text-[10px] uppercase tracking-wider text-muted">or enter PIN</span>
+          <div class="h-px bg-sand flex-1"></div>
+        </div>
+      </div>
+
+      <div class="mt-3">
         <input
           id="pin-input"
           type="password"
@@ -292,8 +311,18 @@
     // =========================================================================
     const LOCAL_CACHE_KEY = 'house_of_akruthi_cloud_cache_v1';
     const SYNC_CODE_STORAGE_KEY = 'house_of_akruthi_sync_code_v1';
+    const BIOMETRIC_CRED_STORAGE_KEY = 'house_of_akruthi_biometric_cred_v1';
+
     const CATEGORIES = ['Kurtis', 'Kurta Sets', 'Traditional Wear', 'Hair Clutches'];
     const GST_RATES = [0, 5, 12, 18];
+
+    // Standard Indian GST HSN Codes by Category
+    const DEFAULT_CATEGORY_HSN = {
+      'Kurtis': '6206',
+      'Kurta Sets': '6204',
+      'Traditional Wear': '6211',
+      'Hair Clutches': '9615',
+    };
 
     const OFFICIAL_DEFAULTS = {
       storeName: 'House of Akruthi',
@@ -368,6 +397,11 @@
       return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     }
 
+    function getHsnForCategory(category) {
+      const customMap = (state && state.settings && state.settings.categoryHsn) || {};
+      return customMap[category] || DEFAULT_CATEGORY_HSN[category] || '6206';
+    }
+
     /**
      * Selling Price entered in Inventory is GST-Exclusive (taxable value).
      * Customer Final Unit Price = Selling Price + GST Amount.
@@ -408,6 +442,7 @@
         invoiceFooter: OFFICIAL_DEFAULTS.invoiceFooter,
         storePin: OFFICIAL_DEFAULTS.storePin,
         customLogoUrl: '',
+        categoryHsn: { ...DEFAULT_CATEGORY_HSN },
       };
     }
 
@@ -417,9 +452,9 @@
         inventory: [
           {
             id: 'inv_1',
-            sku: 'HOA-KRT-101',
             name: 'Chanderi Silk Embroidered Kurti',
             category: 'Kurtis',
+            hsnCode: '6206',
             variant: 'M / Rose Pink',
             costPrice: 680,
             sellingPrice: 1299,
@@ -431,9 +466,9 @@
           },
           {
             id: 'inv_2',
-            sku: 'HOA-KRT-102',
             name: 'Mulmul Cotton Block-Print Straight Kurti',
             category: 'Kurtis',
+            hsnCode: '6206',
             variant: 'L / Indigo & Ivory',
             costPrice: 420,
             sellingPrice: 849,
@@ -445,9 +480,9 @@
           },
           {
             id: 'inv_3',
-            sku: 'HOA-KST-201',
             name: 'Anarkali Kurta Set with Organza Dupatta',
             category: 'Kurta Sets',
+            hsnCode: '6204',
             variant: 'M / Deep Burgundy',
             costPrice: 1350,
             sellingPrice: 2499,
@@ -459,9 +494,9 @@
           },
           {
             id: 'inv_4',
-            sku: 'HOA-TRD-301',
             name: 'Banarasi Georgette Festive Lehenga Set',
             category: 'Traditional Wear',
+            hsnCode: '6211',
             variant: 'Free Size / Emerald Gold',
             costPrice: 2650,
             sellingPrice: 4599,
@@ -473,9 +508,9 @@
           },
           {
             id: 'inv_5',
-            sku: 'HOA-HCL-401',
             name: 'Pearl & Gold Matte Floral Hair Clutch (Large)',
             category: 'Hair Clutches',
+            hsnCode: '9615',
             variant: 'Champagne Gold',
             costPrice: 65,
             sellingPrice: 179,
@@ -499,7 +534,7 @@
             items: [
               {
                 itemId: 'inv_3',
-                sku: 'HOA-KST-201',
+                hsnCode: '6204',
                 name: 'Anarkali Kurta Set with Organza Dupatta',
                 category: 'Kurta Sets',
                 variant: 'M / Deep Burgundy',
@@ -513,7 +548,7 @@
               },
               {
                 itemId: 'inv_5',
-                sku: 'HOA-HCL-401',
+                hsnCode: '9615',
                 name: 'Pearl & Gold Matte Floral Hair Clutch (Large)',
                 category: 'Hair Clutches',
                 variant: 'Champagne Gold',
@@ -592,6 +627,144 @@
     }
 
     // =========================================================================
+    // FACE ID / BIOMETRIC PASSKEY AUTHENTICATION (WEBAUTHN)
+    // =========================================================================
+    function isBiometricSupported() {
+      return (
+        typeof window !== 'undefined' &&
+        window.isSecureContext &&
+        typeof window.PublicKeyCredential !== 'undefined' &&
+        typeof navigator.credentials !== 'undefined'
+      );
+    }
+
+    function getRegisteredBiometricId() {
+      return localStorage.getItem(BIOMETRIC_CRED_STORAGE_KEY) || '';
+    }
+
+    function bufferToBase64Url(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64UrlToBuffer(base64url) {
+      const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+      const binary = atob(padded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes.buffer;
+    }
+
+    function refreshFaceIdLockUI() {
+      const box = document.getElementById('faceid-unlock-box');
+      if (!box) return;
+      const hasCred = Boolean(getRegisteredBiometricId());
+      if (isBiometricSupported() && hasCred) {
+        box.classList.remove('hidden');
+      } else {
+        box.classList.add('hidden');
+      }
+    }
+
+    async function registerFaceIdOnDevice() {
+      if (!isBiometricSupported()) {
+        showToast('Face ID / Biometrics requires HTTPS or a supported mobile/laptop browser.', 'error');
+        return;
+      }
+
+      try {
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        const userId = new TextEncoder().encode('hoa-owner-' + storeSyncCode);
+
+        const credential = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: {
+              name: 'House of Akruthi',
+            },
+            user: {
+              id: userId,
+              name: 'owner@houseofakruthi',
+              displayName: 'House of Akruthi Owner',
+            },
+            pubKeyCredParams: [
+              { type: 'public-key', alg: -7 },   // ES256
+              { type: 'public-key', alg: -257 }, // RS256
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required',
+              residentKey: 'preferred',
+            },
+            timeout: 60000,
+          },
+        });
+
+        if (credential && credential.rawId) {
+          const credIdB64 = bufferToBase64Url(credential.rawId);
+          localStorage.setItem(BIOMETRIC_CRED_STORAGE_KEY, credIdB64);
+          refreshFaceIdLockUI();
+          if (currentView === 'settings') renderCurrentView();
+          showToast('Face ID / Biometric unlock enabled on this device!');
+        }
+      } catch (err) {
+        console.error('Face ID registration error:', err);
+        showToast('Face ID setup was cancelled or not available on this device.', 'error');
+      }
+    }
+
+    function removeFaceIdOnDevice() {
+      localStorage.removeItem(BIOMETRIC_CRED_STORAGE_KEY);
+      refreshFaceIdLockUI();
+      if (currentView === 'settings') renderCurrentView();
+      showToast('Face ID unlock removed from this device.');
+    }
+
+    async function unlockWithFaceId() {
+      const errEl = document.getElementById('pin-error-msg');
+      const credIdB64 = getRegisteredBiometricId();
+      if (!isBiometricSupported() || !credIdB64) {
+        if (errEl) errEl.textContent = 'Face ID is not registered on this device yet. Unlock with PIN and enable it in Settings.';
+        return;
+      }
+
+      try {
+        if (errEl) errEl.textContent = '';
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge,
+            allowCredentials: [
+              {
+                id: base64UrlToBuffer(credIdB64),
+                type: 'public-key',
+              },
+            ],
+            userVerification: 'required',
+            timeout: 60000,
+          },
+        });
+
+        if (assertion) {
+          completeUnlockSuccess('Unlocked with Face ID!');
+        }
+      } catch (err) {
+        console.error('Face ID unlock failed:', err);
+        if (errEl) errEl.textContent = 'Face ID verification did not complete. You can retry or enter your PIN.';
+      }
+    }
+
+    // =========================================================================
     // CLOUD LIVE SYNC (FIRESTORE)
     // =========================================================================
     async function initCloudSync() {
@@ -607,7 +780,6 @@
         db = getFirestore(app);
 
         if (cfgInfo.isSelfHosted) {
-          // Use Anonymous Auth directly for houseofakruthiballari project
           const cred = await signInAnonymously(auth);
           currentUser = cred.user;
         } else if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
@@ -669,7 +841,12 @@
 
       unsubSettings = onSnapshot(paths.settingsDoc, (snap) => {
         if (snap.exists()) {
-          state.settings = { ...createDefaultSettings(), ...snap.data() };
+          const incoming = snap.data();
+          state.settings = {
+            ...createDefaultSettings(),
+            ...incoming,
+            categoryHsn: { ...DEFAULT_CATEGORY_HSN, ...(incoming.categoryHsn || {}) },
+          };
           saveLocalCache();
           renderBrandLogos();
           updateStoreHeaderText();
@@ -725,10 +902,6 @@
       } catch (e) {
         console.error('Failed to push settings:', e);
       }
-    }
-
-    async function persistSettingsToCloud() {
-      await pushSettingsToCloud();
     }
 
     async function pushInventoryItemToCloud(item) {
@@ -963,7 +1136,7 @@
     }
 
     // =========================================================================
-    // STORE PIN LOCK SCREEN
+    // STORE PIN & FACE ID LOCK SCREEN
     // =========================================================================
     function appendPinDigit(d) {
       const input = document.getElementById('pin-input');
@@ -988,6 +1161,17 @@
       document.getElementById('pin-error-msg').textContent = '';
     }
 
+    function completeUnlockSuccess(msg = 'Welcome back to House of Akruthi!') {
+      isUnlocked = true;
+      const input = document.getElementById('pin-input');
+      const errEl = document.getElementById('pin-error-msg');
+      if (input) input.value = '';
+      if (errEl) errEl.textContent = '';
+      document.getElementById('pin-lock-screen').classList.add('hidden');
+      renderCurrentView();
+      showToast(msg);
+    }
+
     function verifyPinUnlock() {
       const input = document.getElementById('pin-input');
       const errEl = document.getElementById('pin-error-msg');
@@ -995,12 +1179,7 @@
       const expected = String((state && state.settings && state.settings.storePin) || OFFICIAL_DEFAULTS.storePin);
 
       if (entered === expected) {
-        isUnlocked = true;
-        input.value = '';
-        errEl.textContent = '';
-        document.getElementById('pin-lock-screen').classList.add('hidden');
-        renderCurrentView();
-        showToast('Welcome back to House of Akruthi!');
+        completeUnlockSuccess('Welcome back to House of Akruthi!');
       } else {
         errEl.textContent = 'Incorrect PIN. Please try again.';
         input.value = '';
@@ -1010,12 +1189,12 @@
 
     function lockApp() {
       isUnlocked = false;
+      refreshFaceIdLockUI();
       const lockScreen = document.getElementById('pin-lock-screen');
       lockScreen.classList.remove('hidden');
       const input = document.getElementById('pin-input');
       if (input) {
         input.value = '';
-        input.focus();
       }
     }
 
@@ -1109,7 +1288,7 @@
                           ${item.imageUrl ? `<img src="${item.imageUrl}" alt="${escapeHtml(item.name)}" class="w-10 h-10 rounded-lg object-cover border border-amber-200 shrink-0" />` : ''}
                           <div class="min-w-0">
                             <p class="text-xs font-semibold text-charcoal truncate">${escapeHtml(item.name)}</p>
-                            <p class="text-[11px] text-muted">${escapeHtml(item.category)} • ${escapeHtml(item.sku)}</p>
+                            <p class="text-[11px] text-muted">${escapeHtml(item.category)}${item.variant ? ' • ' + escapeHtml(item.variant) : ''}</p>
                           </div>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
@@ -1155,7 +1334,7 @@
     }
 
     // =========================================================================
-    // NEW BILL (GST POS) VIEW — COST PRICES STRICTLY HIDDEN
+    // NEW BILL (GST POS) VIEW — COST PRICES STRICTLY HIDDEN, HSN AUTO-ASSIGNED
     // =========================================================================
     function setBillingSearch(val) {
       billingSearch = val;
@@ -1220,6 +1399,7 @@
         const item = state.inventory.find(i => i.id === c.itemId);
         if (!item) return null;
         const m = calcUnitMetrics(item.costPrice, item.sellingPrice, item.gstRate);
+        const hsnCode = item.hsnCode || getHsnForCategory(item.category);
         const lineTaxable = m.sellExcl * c.qty;
         const lineGst = m.gstAmt * c.qty;
         const lineTotal = m.customerPriceInclGst * c.qty;
@@ -1230,6 +1410,7 @@
 
         return {
           item,
+          hsnCode,
           qty: c.qty,
           unitSellPrice: m.sellExcl,
           unitCustomerPrice: m.customerPriceInclGst,
@@ -1289,7 +1470,7 @@
         discount: summary.appliedDiscount,
         items: summary.lines.map(l => ({
           itemId: l.item.id,
-          sku: l.item.sku,
+          hsnCode: l.hsnCode,
           name: l.item.name,
           category: l.item.category,
           variant: l.item.variant || '',
@@ -1325,7 +1506,7 @@
 
       renderCurrentView();
       openInvoiceModal(bill.id);
-      showToast('Tax Invoice ' + invNum + ' generated!');
+      showToast('Tax Invoice ' + invNum + ' generated with HSN codes!');
     }
 
     function renderBillingView() {
@@ -1334,7 +1515,7 @@
         const matchCat = billingCategory === 'All' || item.category === billingCategory;
         const matchSearch = !query ||
           item.name.toLowerCase().includes(query) ||
-          item.sku.toLowerCase().includes(query) ||
+          item.category.toLowerCase().includes(query) ||
           (item.variant && item.variant.toLowerCase().includes(query));
         return matchCat && matchSearch;
       });
@@ -1346,7 +1527,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">New Customer GST Bill</h2>
-              <p class="text-xs text-muted mt-0.5">Shows customer Selling Price (Incl. GST) only — internal Cost Price is hidden.</p>
+              <p class="text-xs text-muted mt-0.5">HSN codes are added automatically by clothing category — internal Cost Price is hidden.</p>
             </div>
           </div>
 
@@ -1358,7 +1539,7 @@
                   type="text"
                   value="${escapeHtml(billingSearch)}"
                   oninput="setBillingSearch(this.value)"
-                  placeholder="Search Kurtis, Kurta Sets, SKU..."
+                  placeholder="Search Kurtis, Kurta Sets, Size, Color..."
                   class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy"
                 />
               </div>
@@ -1381,20 +1562,21 @@
                 : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[62vh] overflow-y-auto pr-1">
                     ${filtered.map(item => {
                       const m = calcUnitMetrics(item.costPrice, item.sellingPrice, item.gstRate);
+                      const hsn = item.hsnCode || getHsnForCategory(item.category);
                       const inCart = cart.find(c => c.itemId === item.id);
                       const outOfStock = Number(item.stock) <= 0;
                       return `
                         <div class="p-3.5 rounded-xl border ${inCart ? 'border-burgundy bg-blush/30' : 'border-sand bg-alabaster/40'} flex flex-col justify-between gap-2.5">
                           <div>
                             <div class="flex items-start justify-between gap-2">
-                              <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-sand text-muted">${escapeHtml(item.category)}</span>
+                              <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-sand text-muted">${escapeHtml(item.category)} • HSN ${escapeHtml(hsn)}</span>
                               <span class="text-xs font-medium ${outOfStock ? 'text-red-600' : 'text-muted'}">${outOfStock ? 'Out of Stock' : item.stock + ' in stock'}</span>
                             </div>
                             <div class="flex items-start gap-2.5 mt-2">
                               ${item.imageUrl ? `<img src="${item.imageUrl}" alt="${escapeHtml(item.name)}" class="w-12 h-12 rounded-xl object-cover border border-sand shrink-0 bg-white" />` : ''}
                               <div class="min-w-0">
                                 <h4 class="font-semibold text-sm text-charcoal leading-snug">${escapeHtml(item.name)}</h4>
-                                <p class="text-xs text-muted mt-0.5">${escapeHtml(item.sku)}${item.variant ? ' • ' + escapeHtml(item.variant) : ''}</p>
+                                ${item.variant ? `<p class="text-xs text-muted mt-0.5">${escapeHtml(item.variant)}</p>` : ''}
                               </div>
                             </div>
                           </div>
@@ -1449,7 +1631,7 @@
                       <div class="p-3 rounded-xl bg-alabaster/70 border border-sand flex items-center justify-between gap-2">
                         <div class="min-w-0">
                           <p class="text-xs font-semibold text-charcoal truncate">${escapeHtml(l.item.name)}</p>
-                          <p class="text-[11px] text-muted">${formatINRCompact(l.unitCustomerPrice)} × ${l.qty} (Incl. ${l.gstRate}% GST)</p>
+                          <p class="text-[11px] text-muted">${formatINRCompact(l.unitCustomerPrice)} × ${l.qty} • HSN ${escapeHtml(l.hsnCode)} (${l.gstRate}% GST)</p>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
                           <div class="flex items-center border border-sand rounded-lg bg-white overflow-hidden">
@@ -1497,7 +1679,7 @@
     }
 
     // =========================================================================
-    // INVENTORY & PRICING VIEW (INTERNAL COST & PROFIT + PRODUCT PHOTOS)
+    // INVENTORY & PRICING VIEW (NO SKU INPUT + DUPLICATE SIZE + AUTO HSN)
     // =========================================================================
     function setInvSearch(val) {
       invSearch = val;
@@ -1517,15 +1699,30 @@
       renderCurrentView();
     }
 
-    function openItemModal(itemId = null) {
-      const item = itemId ? state.inventory.find(i => i.id === itemId) : null;
-      const isEdit = Boolean(item);
-      const defaultCat = item ? item.category : 'Kurtis';
-      const defaultGst = item ? item.gstRate : (defaultCat === 'Hair Clutches' ? 12 : 5);
-      pendingItemImage = item && item.imageUrl ? item.imageUrl : null;
+    function openItemModal(itemId = null, duplicateFromId = null) {
+      const sourceItem = itemId
+        ? state.inventory.find(i => i.id === itemId)
+        : (duplicateFromId ? state.inventory.find(i => i.id === duplicateFromId) : null);
 
-      openModal(isEdit ? 'Edit Inventory Item' : 'Add New Inventory Item', `
-        <form onsubmit="saveItemForm(event, '${item ? item.id : ''}')" class="space-y-4">
+      const isEdit = Boolean(itemId && sourceItem);
+      const isDuplicate = Boolean(!itemId && duplicateFromId && sourceItem);
+      const defaultCat = sourceItem ? sourceItem.category : 'Kurtis';
+      const defaultGst = sourceItem ? sourceItem.gstRate : (defaultCat === 'Hair Clutches' ? 12 : 5);
+      const autoHsn = getHsnForCategory(defaultCat);
+      pendingItemImage = sourceItem && sourceItem.imageUrl ? sourceItem.imageUrl : null;
+
+      const modalTitle = isEdit
+        ? 'Edit Inventory Item'
+        : (isDuplicate ? 'Duplicate Stock (Add New Size / Variant)' : 'Add New Inventory Item');
+
+      openModal(modalTitle, `
+        <form onsubmit="saveItemForm(event, '${isEdit ? sourceItem.id : ''}')" class="space-y-4">
+          ${isDuplicate ? `
+            <div class="p-3 rounded-xl bg-blush/60 border border-burgundy/20 text-xs text-burgundy font-medium">
+              Copied details &amp; photo from <strong>${escapeHtml(sourceItem.name)}</strong>. Enter the new <strong>Size / Color / Variant</strong> and stock quantity below.
+            </div>
+          ` : ''}
+
           <!-- Product Photo Upload / Camera Capture -->
           <div class="p-3.5 rounded-xl bg-alabaster/80 border border-sand flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
@@ -1551,24 +1748,20 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div class="sm:col-span-2">
               <label class="block text-xs font-semibold text-charcoal mb-1">Product Name *</label>
-              <input id="item-name" type="text" required value="${escapeHtml(item ? item.name : '')}" placeholder="e.g., Chanderi Silk Embroidered Kurti" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              <input id="item-name" type="text" required value="${escapeHtml(sourceItem ? sourceItem.name : '')}" placeholder="e.g., Chanderi Silk Embroidered Kurti" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-charcoal mb-1">Category *</label>
-              <select id="item-category" onchange="suggestGstByCategory(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm bg-white focus:outline-none focus:border-burgundy">
+              <label class="block text-xs font-semibold text-charcoal mb-1">Category (Auto HSN) *</label>
+              <select id="item-category" onchange="onItemCategoryChange(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm bg-white focus:outline-none focus:border-burgundy">
                 ${CATEGORIES.map(c => `<option value="${c}" ${defaultCat === c ? 'selected' : ''}>${c}</option>`).join('')}
               </select>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-charcoal mb-1">SKU / Design Code</label>
-              <input id="item-sku" type="text" value="${escapeHtml(item ? item.sku : 'HOA-' + Math.floor(100 + Math.random() * 900))}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm uppercase focus:outline-none focus:border-burgundy" />
+              <p id="item-hsn-badge" class="text-[11px] text-burgundy font-medium mt-1">Auto HSN Code for Bill: <strong>${escapeHtml(autoHsn)}</strong></p>
             </div>
 
             <div>
               <label class="block text-xs font-semibold text-charcoal mb-1">Size / Color / Variant</label>
-              <input id="item-variant" type="text" value="${escapeHtml(item ? item.variant : '')}" placeholder="e.g., M / Rose Pink" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              <input id="item-variant" type="text" value="${escapeHtml(isEdit ? (sourceItem.variant || '') : '')}" placeholder="e.g., L / Rose Pink" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
             </div>
 
             <div>
@@ -1579,23 +1772,23 @@
             </div>
 
             <div>
+              <label class="block text-xs font-semibold text-charcoal mb-1">Current Stock Qty *</label>
+              <input id="item-stock" type="number" min="0" step="1" required value="${isEdit ? sourceItem.stock : 1}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+            </div>
+
+            <div>
               <label class="block text-xs font-semibold text-charcoal mb-1">Internal Cost Price (₹) *</label>
-              <input id="item-cost" type="number" min="0" step="0.01" required value="${item ? item.costPrice : ''}" oninput="updateItemMarginPreview()" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              <input id="item-cost" type="number" min="0" step="0.01" required value="${sourceItem ? sourceItem.costPrice : ''}" oninput="updateItemMarginPreview()" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
             </div>
 
             <div>
               <label class="block text-xs font-semibold text-charcoal mb-1">Selling Price Excl. GST (₹) *</label>
-              <input id="item-sell" type="number" min="0" step="0.01" required value="${item ? item.sellingPrice : ''}" oninput="updateItemMarginPreview()" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              <input id="item-sell" type="number" min="0" step="0.01" required value="${sourceItem ? sourceItem.sellingPrice : ''}" oninput="updateItemMarginPreview()" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
             </div>
 
-            <div>
-              <label class="block text-xs font-semibold text-charcoal mb-1">Current Stock Qty *</label>
-              <input id="item-stock" type="number" min="0" step="1" required value="${item ? item.stock : 1}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
-            </div>
-
-            <div>
+            <div class="sm:col-span-2">
               <label class="block text-xs font-semibold text-charcoal mb-1">Low Stock Alert At</label>
-              <input id="item-low" type="number" min="0" step="1" value="${item ? (item.lowStockThreshold ?? 3) : 3}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              <input id="item-low" type="number" min="0" step="1" value="${sourceItem ? (sourceItem.lowStockThreshold ?? 3) : 3}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
             </div>
           </div>
 
@@ -1604,17 +1797,30 @@
 
           <div class="flex justify-end gap-2.5 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-sand text-xs font-semibold text-charcoal hover:bg-alabaster">Cancel</button>
-            <button type="submit" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark shadow-sm">${isEdit ? 'Save Changes' : 'Add to Inventory'}</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark shadow-sm">${isEdit ? 'Save Changes' : (isDuplicate ? 'Save Duplicate Size' : 'Add to Inventory')}</button>
           </div>
         </form>
       `);
       updateItemMarginPreview();
+      if (isDuplicate) {
+        const variantInput = document.getElementById('item-variant');
+        if (variantInput) variantInput.focus();
+      }
     }
 
-    function suggestGstByCategory(cat) {
+    function duplicateInventoryItem(itemId) {
+      openItemModal(null, itemId);
+    }
+
+    function onItemCategoryChange(cat) {
       const gstEl = document.getElementById('item-gst');
-      if (!gstEl) return;
-      gstEl.value = cat === 'Hair Clutches' ? '12' : '5';
+      if (gstEl) {
+        gstEl.value = cat === 'Hair Clutches' ? '12' : '5';
+      }
+      const hsnBadge = document.getElementById('item-hsn-badge');
+      if (hsnBadge) {
+        hsnBadge.innerHTML = 'Auto HSN Code for Bill: <strong>' + escapeHtml(getHsnForCategory(cat)) + '</strong>';
+      }
       updateItemMarginPreview();
     }
 
@@ -1672,11 +1878,12 @@
     function previewProductImage(itemId) {
       const item = state.inventory.find(i => i.id === itemId);
       if (!item || !item.imageUrl) return;
+      const hsn = item.hsnCode || getHsnForCategory(item.category);
       openModal(item.name, `
         <div class="flex flex-col items-center text-center">
           <img src="${item.imageUrl}" alt="${escapeHtml(item.name)}" class="max-h-[60vh] w-auto rounded-2xl border border-sand shadow-md object-contain" />
           <p class="text-sm font-semibold text-charcoal mt-3">${escapeHtml(item.name)}</p>
-          <p class="text-xs text-muted mt-0.5">${escapeHtml(item.category)} • SKU ${escapeHtml(item.sku)} • ${formatINRCompact(item.sellingPrice)} (Excl. GST)</p>
+          <p class="text-xs text-muted mt-0.5">${escapeHtml(item.category)} • HSN ${escapeHtml(hsn)} • ${formatINRCompact(item.sellingPrice)} (Excl. GST)</p>
         </div>
       `, 'max-w-md');
     }
@@ -1708,13 +1915,14 @@
     async function saveItemForm(event, existingId) {
       event.preventDefault();
       const existing = existingId ? state.inventory.find(i => i.id === existingId) : null;
+      const selectedCat = document.getElementById('item-category').value;
       const payload = {
         id: existingId || generateId('inv'),
         storeCode: storeSyncCode,
         createdAt: existing?.createdAt || Date.now(),
         name: document.getElementById('item-name').value.trim(),
-        category: document.getElementById('item-category').value,
-        sku: document.getElementById('item-sku').value.trim() || 'HOA-ITEM',
+        category: selectedCat,
+        hsnCode: getHsnForCategory(selectedCat),
         variant: document.getElementById('item-variant').value.trim(),
         stock: Math.max(0, Number(document.getElementById('item-stock').value) || 0),
         lowStockThreshold: Math.max(0, Number(document.getElementById('item-low').value) || 0),
@@ -1759,7 +1967,7 @@
         const matchCat = invCategory === 'All' || item.category === invCategory;
         const matchSearch = !query ||
           item.name.toLowerCase().includes(query) ||
-          item.sku.toLowerCase().includes(query) ||
+          item.category.toLowerCase().includes(query) ||
           (item.variant && item.variant.toLowerCase().includes(query));
         return matchCat && matchSearch;
       });
@@ -1769,7 +1977,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">Inventory &amp; Internal Pricing</h2>
-              <p class="text-xs text-muted mt-0.5">Manage stock, photos, internal Cost Price, GST rates, and Net Profit per item.</p>
+              <p class="text-xs text-muted mt-0.5">Manage stock, photos, duplicate sizes, Cost Price, auto HSN codes, and Net Profit.</p>
             </div>
             <button onclick="openItemModal()" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm self-start sm:self-auto">
               + Add New Item
@@ -1782,7 +1990,7 @@
               type="text"
               value="${escapeHtml(invSearch)}"
               oninput="setInvSearch(this.value)"
-              placeholder="Search by product name, SKU, size, or color..."
+              placeholder="Search by product name, category, size, or color..."
               class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy"
             />
             <div class="flex flex-wrap gap-1.5">
@@ -1805,8 +2013,8 @@
                   <table class="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr class="bg-alabaster border-b border-sand text-[11px] uppercase tracking-wider text-muted">
-                        <th class="px-4 py-3 font-semibold">Item / SKU</th>
-                        <th class="px-4 py-3 font-semibold">Category</th>
+                        <th class="px-4 py-3 font-semibold">Item / Size</th>
+                        <th class="px-4 py-3 font-semibold">Category &amp; HSN</th>
                         <th class="px-4 py-3 font-semibold text-right">Cost Price</th>
                         <th class="px-4 py-3 font-semibold text-right">Sell (Excl. GST)</th>
                         <th class="px-4 py-3 font-semibold text-right">Customer Price</th>
@@ -1818,6 +2026,7 @@
                     <tbody class="divide-y divide-sand/70">
                       ${filtered.map(item => {
                         const m = calcUnitMetrics(item.costPrice, item.sellingPrice, item.gstRate);
+                        const hsn = item.hsnCode || getHsnForCategory(item.category);
                         const isLow = Number(item.stock) <= Number(item.lowStockThreshold ?? 3);
                         return `
                           <tr class="hover:bg-alabaster/50">
@@ -1831,12 +2040,13 @@
                                 }
                                 <div class="min-w-0">
                                   <p class="font-semibold text-charcoal">${escapeHtml(item.name)}</p>
-                                  <p class="text-[11px] text-muted">${escapeHtml(item.sku)}${item.variant ? ' • ' + escapeHtml(item.variant) : ''}</p>
+                                  ${item.variant ? `<p class="text-[11px] text-burgundy font-medium mt-0.5">${escapeHtml(item.variant)}</p>` : `<p class="text-[11px] text-muted mt-0.5">Standard</p>`}
                                 </div>
                               </div>
                             </td>
                             <td class="px-4 py-3">
-                              <span class="px-2.5 py-1 rounded-lg bg-alabaster border border-sand text-[11px] font-medium">${escapeHtml(item.category)}</span>
+                              <span class="px-2.5 py-1 rounded-lg bg-alabaster border border-sand text-[11px] font-medium block w-fit">${escapeHtml(item.category)}</span>
+                              <span class="text-[10px] text-muted mt-1 block">HSN: <strong>${escapeHtml(hsn)}</strong></span>
                             </td>
                             <td class="px-4 py-3 text-right font-medium text-muted">${formatINRCompact(m.cost)}</td>
                             <td class="px-4 py-3 text-right font-medium text-charcoal">${formatINRCompact(m.sellExcl)}</td>
@@ -1855,8 +2065,9 @@
                                 <button onclick="adjustStock('${item.id}', 1)" class="w-6 h-6 rounded-lg border border-sand bg-white hover:bg-alabaster font-bold">+</button>
                               </div>
                             </td>
-                            <td class="px-4 py-3 text-right whitespace-nowrap">
-                              <button onclick="openItemModal('${item.id}')" class="px-2.5 py-1 rounded-lg border border-sand bg-white text-charcoal font-medium hover:bg-alabaster mr-1">Edit</button>
+                            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                              <button onclick="duplicateInventoryItem('${item.id}')" title="Duplicate with a different size or color" class="px-2.5 py-1 rounded-lg border border-burgundy/30 bg-blush/50 text-burgundy font-semibold hover:bg-blush transition">Duplicate</button>
+                              <button onclick="openItemModal('${item.id}')" class="px-2.5 py-1 rounded-lg border border-sand bg-white text-charcoal font-medium hover:bg-alabaster">Edit</button>
                               <button onclick="deleteItem('${item.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
                             </td>
                           </tr>
@@ -1872,7 +2083,7 @@
     }
 
     // =========================================================================
-    // BILL HISTORY & TAX INVOICE VIEW / PDF / PRINT
+    // BILL HISTORY & TAX INVOICE VIEW / PDF / PRINT (WITH HSN COLUMN)
     // =========================================================================
     function setBillsSearch(val) {
       billsSearch = val;
@@ -1910,7 +2121,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">GST Bill History</h2>
-              <p class="text-xs text-muted mt-0.5">View, print, or save PDF Tax Invoices anytime.</p>
+              <p class="text-xs text-muted mt-0.5">View, print, or save PDF Tax Invoices with automatic HSN codes anytime.</p>
             </div>
             <button onclick="switchView('billing')" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm self-start sm:self-auto">
               + New GST Bill
@@ -2015,12 +2226,13 @@
             ${bill.customerGstin ? `<div style="text-align:right;"><span style="color:#746763;font-size:10px;text-transform:uppercase;">Customer GSTIN</span><p style="margin:2px 0 0;font-weight:700;">${escapeHtml(bill.customerGstin)}</p></div>` : ''}
           </div>
 
-          <!-- Line Items Table (NO COST PRICE SHOWN) -->
+          <!-- Line Items Table (NO COST PRICE SHOWN, AUTOMATIC HSN INCLUDED) -->
           <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:12px;">
             <thead>
               <tr style="background:#6B1D35;color:#ffffff;text-align:left;">
                 <th style="padding:8px 10px;border-top-left-radius:8px;">#</th>
                 <th style="padding:8px 10px;">Description</th>
+                <th style="padding:8px 10px;text-align:center;">HSN</th>
                 <th style="padding:8px 10px;text-align:center;">Qty</th>
                 <th style="padding:8px 10px;text-align:right;">Rate</th>
                 <th style="padding:8px 10px;text-align:right;">GST</th>
@@ -2028,19 +2240,23 @@
               </tr>
             </thead>
             <tbody>
-              ${bill.items.map((it, idx) => `
-                <tr style="border-bottom:1px solid #E8DFD5;">
-                  <td style="padding:8px 10px;color:#746763;">${idx + 1}</td>
-                  <td style="padding:8px 10px;">
-                    <div style="font-weight:600;color:#2A2422;">${escapeHtml(it.name)}</div>
-                    <div style="font-size:10px;color:#746763;">${escapeHtml(it.sku)}${it.variant ? ' • ' + escapeHtml(it.variant) : ''}</div>
-                  </td>
-                  <td style="padding:8px 10px;text-align:center;font-weight:600;">${it.qty}</td>
-                  <td style="padding:8px 10px;text-align:right;">${formatINR(it.unitSellPrice)}</td>
-                  <td style="padding:8px 10px;text-align:right;">${formatINR(it.lineGst)} <span style="font-size:10px;color:#746763;">(${it.gstRate}%)</span></td>
-                  <td style="padding:8px 10px;text-align:right;font-weight:700;">${formatINR(it.lineTotal)}</td>
-                </tr>
-              `).join('')}
+              ${bill.items.map((it, idx) => {
+                const hsn = it.hsnCode || getHsnForCategory(it.category);
+                return `
+                  <tr style="border-bottom:1px solid #E8DFD5;">
+                    <td style="padding:8px 10px;color:#746763;">${idx + 1}</td>
+                    <td style="padding:8px 10px;">
+                      <div style="font-weight:600;color:#2A2422;">${escapeHtml(it.name)}</div>
+                      <div style="font-size:10px;color:#746763;">${escapeHtml(it.category || '')}${it.variant ? ' • ' + escapeHtml(it.variant) : ''}</div>
+                    </td>
+                    <td style="padding:8px 10px;text-align:center;font-weight:600;color:#555;">${escapeHtml(hsn)}</td>
+                    <td style="padding:8px 10px;text-align:center;font-weight:600;">${it.qty}</td>
+                    <td style="padding:8px 10px;text-align:right;">${formatINR(it.unitSellPrice)}</td>
+                    <td style="padding:8px 10px;text-align:right;">${formatINR(it.lineGst)} <span style="font-size:10px;color:#746763;">(${it.gstRate}%)</span></td>
+                    <td style="padding:8px 10px;text-align:right;font-weight:700;">${formatINR(it.lineTotal)}</td>
+                  </tr>
+                `;
+              }).join('')}
             </tbody>
           </table>
 
@@ -2156,15 +2372,19 @@
     }
 
     // =========================================================================
-    // SETTINGS, STORE PIN & CLOUD SYNC VIEW
+    // SETTINGS, STORE PIN, FACE ID, HSN MAPPING & CLOUD SYNC VIEW
     // =========================================================================
     function renderSettingsView() {
       const s = state.settings;
+      const hasBiometric = Boolean(getRegisteredBiometricId());
+      const bioSupported = isBiometricSupported();
+      const hsnMap = { ...DEFAULT_CATEGORY_HSN, ...(s.categoryHsn || {}) };
+
       return `
         <div class="space-y-6 max-w-4xl">
           <div>
-            <h2 class="font-serif text-2xl font-bold text-charcoal">Settings, Store PIN &amp; Live Sync</h2>
-            <p class="text-xs text-muted mt-0.5">Configure your House of Akruthi invoice details, logo, security PIN, and multi-device cloud sync.</p>
+            <h2 class="font-serif text-2xl font-bold text-charcoal">Settings, Face ID, PIN &amp; Sync</h2>
+            <p class="text-xs text-muted mt-0.5">Configure Face ID unlock, Store PIN, automatic category HSN codes, and multi-device cloud sync.</p>
           </div>
 
           <!-- Multi-Device Live Sync Card -->
@@ -2184,17 +2404,62 @@
             </div>
           </div>
 
-          <!-- Store PIN Lock Card -->
-          <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
-            <h3 class="font-serif text-lg font-bold text-charcoal">Store PIN Security</h3>
-            <p class="text-xs text-muted">Change your 4–6 digit Store PIN. Your updated PIN syncs automatically across your laptop and phone.</p>
-            <form onsubmit="saveNewPinForm(event)" class="flex flex-col sm:flex-row gap-2.5">
-              <input id="settings-new-pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required placeholder="New 4–6 Digit PIN" class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy" />
-              <button type="submit" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition">
-                Update Store PIN
-              </button>
-            </form>
+          <!-- Face ID / Biometric + Store PIN Security Card -->
+          <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-sand">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="font-serif text-lg font-bold text-charcoal">Face ID / Biometric Unlock</h3>
+                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${hasBiometric ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-alabaster text-muted border border-sand'}">
+                    ${hasBiometric ? 'Active on This Device' : 'Not Registered'}
+                  </span>
+                </div>
+                <p class="text-xs text-muted mt-1">
+                  ${bioSupported
+                    ? 'Enable Face ID, Touch ID, or device biometrics on this phone/laptop for instant one-tap unlock alongside your Store PIN.'
+                    : 'Open this app over HTTPS (e.g., GitHub Pages or Firebase Hosting) on your iPhone/Android/Mac to register Face ID.'}
+                </p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="registerFaceIdOnDevice()" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
+                  ${hasBiometric ? 'Re-Register Face ID' : 'Enable Face ID'}
+                </button>
+                ${hasBiometric ? `<button type="button" onclick="removeFaceIdOnDevice()" class="px-3 py-2.5 rounded-xl border border-sand text-xs font-medium text-red-700 hover:bg-red-50 transition">Remove</button>` : ''}
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <h4 class="font-serif text-base font-bold text-charcoal">Store PIN Backup</h4>
+              <p class="text-xs text-muted">Change your 4–6 digit Store PIN. Your updated PIN syncs automatically across your laptop and phone.</p>
+              <form onsubmit="saveNewPinForm(event)" class="flex flex-col sm:flex-row gap-2.5">
+                <input id="settings-new-pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required placeholder="New 4–6 Digit PIN" class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy" />
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-charcoal text-white text-xs sm:text-sm font-semibold hover:bg-black transition">
+                  Update Store PIN
+                </button>
+              </form>
+            </div>
           </div>
+
+          <!-- Automatic Category HSN Codes -->
+          <form onsubmit="saveHsnSettingsForm(event)" class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
+            <div>
+              <h3 class="font-serif text-lg font-bold text-charcoal">Automatic GST HSN Codes by Category</h3>
+              <p class="text-xs text-muted mt-0.5">These HSN codes are printed automatically on customer GST invoices based on the clothing category selected.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              ${CATEGORIES.map(cat => `
+                <div>
+                  <label class="block text-xs font-semibold text-charcoal mb-1">${escapeHtml(cat)}</label>
+                  <input id="hsn-${escapeHtml(cat)}" type="text" required value="${escapeHtml(hsnMap[cat] || '')}" class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster/50 text-sm font-semibold focus:outline-none focus:border-burgundy" />
+                </div>
+              `).join('')}
+            </div>
+            <div class="flex justify-end">
+              <button type="submit" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition">
+                Save HSN Codes
+              </button>
+            </div>
+          </form>
 
           <!-- Brand Logo Upload -->
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2288,6 +2553,18 @@
           </div>
         </div>
       `;
+    }
+
+    async function saveHsnSettingsForm(event) {
+      event.preventDefault();
+      const updated = {};
+      CATEGORIES.forEach(cat => {
+        const el = document.getElementById('hsn-' + cat);
+        updated[cat] = (el && el.value.trim()) || DEFAULT_CATEGORY_HSN[cat];
+      });
+      state.settings.categoryHsn = updated;
+      await pushSettingsToCloud();
+      showToast('Category HSN codes updated & synced!');
     }
 
     function handleLogoUpload(event) {
@@ -2405,9 +2682,9 @@
     }
 
     function exportInventoryCsv() {
-      const rows = [['SKU', 'Name', 'Category', 'Variant', 'CostPrice', 'SellingPriceExclGST', 'GSTRate', 'Stock']];
+      const rows = [['Name', 'Category', 'HSN', 'Variant', 'CostPrice', 'SellingPriceExclGST', 'GSTRate', 'Stock']];
       state.inventory.forEach(i => {
-        rows.push([i.sku, i.name, i.category, i.variant || '', i.costPrice, i.sellingPrice, i.gstRate, i.stock]);
+        rows.push([i.name, i.category, i.hsnCode || getHsnForCategory(i.category), i.variant || '', i.costPrice, i.sellingPrice, i.gstRate, i.stock]);
       });
       const csv = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -2437,7 +2714,7 @@
     function startFreshData() {
       showConfirmModal(
         'Clear Sample Data & Start Fresh?',
-        'This removes all demo inventory items and demo bills while keeping your House of Akruthi GST, address, bank details, and PIN intact.',
+        'This removes all demo inventory items and demo bills while keeping your House of Akruthi GST, address, bank details, HSN codes, and PIN intact.',
         async () => {
           const oldItems = [...state.inventory];
           const oldBills = [...state.bills];
@@ -2485,7 +2762,8 @@
       finalizeBill,
       adjustStock,
       openItemModal,
-      suggestGstByCategory,
+      duplicateInventoryItem,
+      onItemCategoryChange,
       updateItemMarginPreview,
       saveItemForm,
       deleteItem,
@@ -2498,6 +2776,7 @@
       downloadInvoicePdf,
       downloadInvoiceHtml,
       saveSettingsForm,
+      saveHsnSettingsForm,
       saveNewPinForm,
       changeStoreSyncCode,
       exportBackupJson,
@@ -2511,12 +2790,16 @@
       clearPinInput,
       verifyPinUnlock,
       lockApp,
+      registerFaceIdOnDevice,
+      removeFaceIdOnDevice,
+      unlockWithFaceId,
     });
 
     // Boot Application
     state = loadLocalCache() || createDemoState();
     renderBrandLogos();
     updateStoreHeaderText();
+    refreshFaceIdLockUI();
     switchView('dashboard');
     initCloudSync();
   </script>
