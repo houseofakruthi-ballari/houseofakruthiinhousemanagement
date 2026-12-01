@@ -14,7 +14,7 @@
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- html2pdf.js for direct PDF download in Preview & browsers -->
+  <!-- html2pdf.js for direct PDF download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
   <script>
@@ -63,8 +63,15 @@
 
     @media print {
       @page {
-        size: A4;
-        margin: 12mm;
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: auto !important;
+        overflow: visible !important;
       }
       * {
         -webkit-print-color-adjust: exact !important;
@@ -75,8 +82,9 @@
       }
       #print-stage {
         display: block !important;
-        background: #ffffff !important;
+        position: static !important;
         width: 100% !important;
+        background: #ffffff !important;
       }
     }
   </style>
@@ -125,7 +133,7 @@
             </div>
           </div>
           <p class="text-[10px] italic text-gold mt-2 store-tagline-display">Designed for the Divine in You</p>
-          <p class="text-[11px] text-muted mt-0.5 leading-snug">Kurtis, Kurta Sets, Traditional Wear &amp; Hair Clutches</p>
+          <p class="text-[11px] text-muted mt-0.5 leading-snug">Kurtis, Kurta Sets, Traditional Wear, Hair Clutches &amp; Bracelet &amp; Minimal Chain</p>
         </div>
         <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 text-muted hover:text-charcoal rounded-lg shrink-0" aria-label="Close Menu">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -171,7 +179,7 @@
     </div>
 
     <!-- Cloud Sync & Lock Footer -->
-    <div class="p-4 border-t border-sand bg-alabaster/70 space-y-2.5">
+    <div class="p-4 border-t border-sand bg-alabaster/70 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 text-xs text-muted min-w-0">
           <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
@@ -182,13 +190,25 @@
         </button>
       </div>
       <p class="text-[11px] text-muted/80">Cost prices are hidden on bills &amp; receipts.</p>
+      <div class="pt-1.5 border-t border-sand/60 text-[10px] text-muted">
+        Created by <strong class="text-charcoal">Sachin Patil</strong> • <a href="tel:9591242221" class="font-semibold text-burgundy hover:underline">9591242221</a>
+      </div>
     </div>
   </aside>
 
   <!-- Main Workspace -->
-  <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
-    <div id="main-content"></div>
-  </main>
+  <div class="flex-1 min-w-0 flex flex-col justify-between">
+    <main class="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+      <div id="main-content"></div>
+    </main>
+
+    <!-- Clean Bottom Page Footer -->
+    <footer class="border-t border-sand/80 bg-white/60 px-4 py-3 text-center text-[11px] text-muted">
+      <span>House of Akruthi • Inventory &amp; GST Billing</span>
+      <span class="mx-2">|</span>
+      <span>Created by <strong class="text-charcoal">Sachin Patil</strong> • <a href="tel:9591242221" class="font-semibold text-burgundy hover:underline">9591242221</a></span>
+    </footer>
+  </div>
 
   <!-- Generic Modal Container -->
   <div id="app-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-charcoal/50 backdrop-blur-[2px]">
@@ -283,6 +303,8 @@
       <button type="button" onclick="verifyPinUnlock()" class="w-full mt-4 py-3 rounded-2xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-md">
         Unlock Store
       </button>
+
+      <p class="text-[10px] text-muted mt-4">Created by <strong>Sachin Patil</strong> • 9591242221</p>
     </div>
   </div>
 
@@ -313,8 +335,8 @@
     const SYNC_CODE_STORAGE_KEY = 'house_of_akruthi_sync_code_v1';
     const BIOMETRIC_CRED_STORAGE_KEY = 'house_of_akruthi_biometric_cred_v1';
 
-    const CATEGORIES = ['Kurtis', 'Kurta Sets', 'Traditional Wear', 'Hair Clutches'];
-    const GST_RATES = [0, 5, 12, 18];
+    const CATEGORIES = ['Kurtis', 'Kurta Sets', 'Traditional Wear', 'Hair Clutches', 'Bracelet & Minimal Chain'];
+    const GST_RATES = [0, 3, 5, 12, 18];
 
     // Standard Indian GST HSN Codes by Category
     const DEFAULT_CATEGORY_HSN = {
@@ -322,6 +344,7 @@
       'Kurta Sets': '6204',
       'Traditional Wear': '6211',
       'Hair Clutches': '9615',
+      'Bracelet & Minimal Chain': '7117',
     };
 
     const OFFICIAL_DEFAULTS = {
@@ -400,6 +423,12 @@
     function getHsnForCategory(category) {
       const customMap = (state && state.settings && state.settings.categoryHsn) || {};
       return customMap[category] || DEFAULT_CATEGORY_HSN[category] || '6206';
+    }
+
+    function getDefaultGstForCategory(category) {
+      if (category === 'Hair Clutches') return 12;
+      if (category === 'Bracelet & Minimal Chain') return 3;
+      return 5;
     }
 
     /**
@@ -519,6 +548,20 @@
             lowStockThreshold: 8,
             imageUrl: '',
             createdAt: Date.now() - 10000,
+          },
+          {
+            id: 'inv_6',
+            name: 'Anti-Tarnish Gold Plated Minimal Snake Chain & Bracelet',
+            category: 'Bracelet & Minimal Chain',
+            hsnCode: '7117',
+            variant: '18K Gold Tone',
+            costPrice: 140,
+            sellingPrice: 349,
+            gstRate: 3,
+            stock: 15,
+            lowStockThreshold: 5,
+            imageUrl: '',
+            createdAt: Date.now() - 5000,
           },
         ],
         bills: [
@@ -968,13 +1011,13 @@
     // =========================================================================
     // HOUSE OF AKRUTHI BRAND LOGO & UI SHELL
     // =========================================================================
-    function getBrandLogoHtml(sizeClass = 'w-12 h-12') {
+    function getBrandLogoHtml(sizeClass = 'w-12 h-12', inlineStyle = '') {
       const customUrl = state && state.settings && state.settings.customLogoUrl;
       if (customUrl) {
-        return '<img src="' + customUrl + '" alt="House of Akruthi Logo" class="' + sizeClass + ' rounded-full object-cover shadow-sm border border-[#FCE27C]" />';
+        return '<img src="' + customUrl + '" alt="House of Akruthi Logo" class="' + sizeClass + ' rounded-full object-cover shadow-sm border border-[#FCE27C]" style="' + inlineStyle + '" />';
       }
       return (
-        '<svg viewBox="0 0 120 120" class="' + sizeClass + ' rounded-full shadow-sm" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="House of Akruthi Logo">' +
+        '<svg viewBox="0 0 120 120" class="' + sizeClass + ' rounded-full shadow-sm" style="' + inlineStyle + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="House of Akruthi Logo">' +
           '<rect width="120" height="120" rx="60" fill="#F29595" />' +
           '<circle cx="60" cy="60" r="45" fill="none" stroke="#FCE27C" stroke-width="1.6" />' +
           '<g fill="none" stroke="#FCE27C" stroke-width="1.4" stroke-linecap="round">' +
@@ -999,7 +1042,7 @@
             '<ellipse cx="89" cy="92" rx="3.5" ry="1.6" transform="rotate(-42 89 92)" />' +
             '<ellipse cx="99" cy="78" rx="3.5" ry="1.6" transform="rotate(-64 99 78)" />' +
           '</g>' +
-          '<text x="60" y="75" text-anchor="middle" font-family="Cinzel, Playfair Display, Georgia, serif" font-size="46" font-weight="500" fill="#FCE27C">A</text>' +
+          '<text x="60" y="75" text-anchor="middle" font-family="Georgia, serif" font-size="46" font-weight="500" fill="#FCE27C">A</text>' +
         '</svg>'
       );
     }
@@ -1527,7 +1570,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">New Customer GST Bill</h2>
-              <p class="text-xs text-muted mt-0.5">HSN codes are added automatically by clothing category — internal Cost Price is hidden.</p>
+              <p class="text-xs text-muted mt-0.5">HSN codes are added automatically by category — internal Cost Price is hidden.</p>
             </div>
           </div>
 
@@ -1539,7 +1582,7 @@
                   type="text"
                   value="${escapeHtml(billingSearch)}"
                   oninput="setBillingSearch(this.value)"
-                  placeholder="Search Kurtis, Kurta Sets, Size, Color..."
+                  placeholder="Search Kurtis, Kurta Sets, Chains, Size..."
                   class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy"
                 />
               </div>
@@ -1570,7 +1613,7 @@
                           <div>
                             <div class="flex items-start justify-between gap-2">
                               <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-sand text-muted">${escapeHtml(item.category)} • HSN ${escapeHtml(hsn)}</span>
-                              <span class="text-xs font-medium ${outOfStock ? 'text-red-600' : 'text-muted'}">${outOfStock ? 'Out of Stock' : item.stock + ' in stock'}</span>
+                              <span class="text-xs font-medium shrink-0 ${outOfStock ? 'text-red-600' : 'text-muted'}">${outOfStock ? 'Out of Stock' : item.stock + ' in stock'}</span>
                             </div>
                             <div class="flex items-start gap-2.5 mt-2">
                               ${item.imageUrl ? `<img src="${item.imageUrl}" alt="${escapeHtml(item.name)}" class="w-12 h-12 rounded-xl object-cover border border-sand shrink-0 bg-white" />` : ''}
@@ -1707,7 +1750,7 @@
       const isEdit = Boolean(itemId && sourceItem);
       const isDuplicate = Boolean(!itemId && duplicateFromId && sourceItem);
       const defaultCat = sourceItem ? sourceItem.category : 'Kurtis';
-      const defaultGst = sourceItem ? sourceItem.gstRate : (defaultCat === 'Hair Clutches' ? 12 : 5);
+      const defaultGst = sourceItem ? sourceItem.gstRate : getDefaultGstForCategory(defaultCat);
       const autoHsn = getHsnForCategory(defaultCat);
       pendingItemImage = sourceItem && sourceItem.imageUrl ? sourceItem.imageUrl : null;
 
@@ -1815,7 +1858,7 @@
     function onItemCategoryChange(cat) {
       const gstEl = document.getElementById('item-gst');
       if (gstEl) {
-        gstEl.value = cat === 'Hair Clutches' ? '12' : '5';
+        gstEl.value = String(getDefaultGstForCategory(cat));
       }
       const hsnBadge = document.getElementById('item-hsn-badge');
       if (hsnBadge) {
@@ -2194,21 +2237,21 @@
       });
 
       return `
-        <div id="invoice-printable-sheet" style="background:#ffffff;color:#2A2422;font-family:'Inter',Arial,sans-serif;padding:24px;border:1px solid #E8DFD5;border-radius:14px;">
+        <div id="invoice-printable-sheet" style="background:#ffffff;color:#2A2422;font-family:Arial,Helvetica,sans-serif;padding:24px;border:1px solid #E8DFD5;border-radius:14px;box-sizing:border-box;width:100%;">
           <!-- Header -->
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:2px solid #6B1D35;padding-bottom:16px;">
             <div style="display:flex;align-items:center;gap:12px;">
               <div style="width:56px;height:56px;flex-shrink:0;">
-                ${getBrandLogoHtml('w-14 h-14')}
+                ${getBrandLogoHtml('', 'width:56px;height:56px;display:block;border-radius:9999px;object-fit:cover;')}
               </div>
               <div>
-                <h1 style="margin:0;font-family:'Playfair Display',Georgia,serif;font-size:22px;font-weight:700;color:#6B1D35;">${escapeHtml(s.storeName)}</h1>
+                <h1 style="margin:0;font-family:Georgia,serif;font-size:22px;font-weight:700;color:#6B1D35;">${escapeHtml(s.storeName)}</h1>
                 <p style="margin:2px 0 0;font-size:11px;font-style:italic;color:#B08A48;">${escapeHtml(s.tagline)}</p>
                 <p style="margin:4px 0 0;font-size:11px;color:#555;max-width:340px;line-height:1.4;">${escapeHtml(s.address)}</p>
                 <p style="margin:3px 0 0;font-size:11px;color:#2A2422;"><strong>GSTIN:</strong> ${escapeHtml(s.gstin)} • <strong>Ph:</strong> ${escapeHtml(s.phone)}</p>
               </div>
             </div>
-            <div style="text-align:right;">
+            <div style="text-align:right;flex-shrink:0;">
               <span style="display:inline-block;background:#F9ECEF;color:#6B1D35;font-size:11px;font-weight:700;padding:4px 10px;border-radius:6px;letter-spacing:0.08em;text-transform:uppercase;">Tax Invoice</span>
               <p style="margin:8px 0 0;font-size:14px;font-weight:700;color:#2A2422;">#${escapeHtml(bill.invoiceNumber)}</p>
               <p style="margin:2px 0 0;font-size:11px;color:#746763;">${escapeHtml(dateStr)}</p>
@@ -2230,13 +2273,13 @@
           <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:12px;">
             <thead>
               <tr style="background:#6B1D35;color:#ffffff;text-align:left;">
-                <th style="padding:8px 10px;border-top-left-radius:8px;">#</th>
+                <th style="padding:8px 10px;">#</th>
                 <th style="padding:8px 10px;">Description</th>
                 <th style="padding:8px 10px;text-align:center;">HSN</th>
                 <th style="padding:8px 10px;text-align:center;">Qty</th>
                 <th style="padding:8px 10px;text-align:right;">Rate</th>
                 <th style="padding:8px 10px;text-align:right;">GST</th>
-                <th style="padding:8px 10px;text-align:right;border-top-right-radius:8px;">Amount</th>
+                <th style="padding:8px 10px;text-align:right;">Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -2298,7 +2341,7 @@
           <!-- Footer -->
           <div style="margin-top:22px;padding-top:12px;border-top:1px dashed #E8DFD5;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font-size:10px;color:#746763;">
             <p style="margin:0;max-width:380px;line-height:1.4;">${escapeHtml(s.invoiceFooter)}</p>
-            <div style="text-align:right;shrink:0;">
+            <div style="text-align:right;flex-shrink:0;">
               <p style="margin:0;font-weight:700;color:#2A2422;">For ${escapeHtml(s.storeName)}</p>
               <p style="margin:18px 0 0;">Authorized Signatory</p>
             </div>
@@ -2315,13 +2358,13 @@
       openModal('Tax Invoice — ' + bill.invoiceNumber, `
         <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-end gap-2">
-            <button onclick="downloadInvoicePdf()" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
+            <button type="button" id="btn-save-pdf" onclick="downloadInvoicePdf()" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
               Save PDF
             </button>
-            <button onclick="downloadInvoiceHtml()" class="px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-charcoal text-xs font-semibold hover:bg-sand/50 transition">
+            <button type="button" onclick="downloadInvoiceHtml()" class="px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-charcoal text-xs font-semibold hover:bg-sand/50 transition">
               Download (.html)
             </button>
-            <button onclick="printActiveInvoice()" class="px-3.5 py-2 rounded-xl border border-sand bg-white text-charcoal text-xs font-semibold hover:bg-alabaster transition">
+            <button type="button" onclick="printActiveInvoice()" class="px-3.5 py-2 rounded-xl border border-sand bg-white text-charcoal text-xs font-semibold hover:bg-alabaster transition">
               Print Bill
             </button>
           </div>
@@ -2332,28 +2375,83 @@
 
     function printActiveInvoice() {
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
-      if (!bill) return;
+      if (!bill) {
+        showToast('No invoice selected to print.', 'error');
+        return;
+      }
       const stage = document.getElementById('print-stage');
+      if (!stage) return;
       stage.innerHTML = buildInvoiceDocumentHtml(bill);
-      window.print();
+
+      // Give the browser one frame to paint #print-stage before opening print dialog
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          window.print();
+        }, 120);
+      });
     }
 
-    function downloadInvoicePdf() {
+    async function downloadInvoicePdf() {
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
-      const sheet = document.getElementById('invoice-printable-sheet');
-      if (!bill || !sheet) return;
+      if (!bill) {
+        showToast('No invoice selected.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btn-save-pdf');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Generating PDF...';
+      }
 
       if (typeof html2pdf !== 'undefined') {
+        // Build a dedicated, unclipped off-screen container at fixed A4 width so html2canvas captures cleanly
+        const wrapper = document.createElement('div');
+        wrapper.style.position = 'fixed';
+        wrapper.style.left = '-9999px';
+        wrapper.style.top = '0';
+        wrapper.style.width = '760px';
+        wrapper.style.background = '#ffffff';
+        wrapper.style.zIndex = '-1';
+        wrapper.innerHTML = buildInvoiceDocumentHtml(bill);
+        document.body.appendChild(wrapper);
+
+        const targetEl = wrapper.firstElementChild;
         const opt = {
-          margin: 8,
+          margin: [8, 8, 8, 8],
           filename: bill.invoiceNumber + '.pdf',
           image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            allowTaint: true,
+            backgroundColor: '#ffffff',
+            scrollX: 0,
+            scrollY: 0,
+            windowWidth: 800,
+          },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         };
-        html2pdf().set(opt).from(sheet).save();
-        showToast('Downloading ' + bill.invoiceNumber + '.pdf');
+
+        try {
+          await html2pdf().set(opt).from(targetEl).save();
+          showToast('Saved ' + bill.invoiceNumber + '.pdf!');
+        } catch (err) {
+          console.error('PDF generation failed, falling back to print dialog:', err);
+          showToast('Opening Print / Save as PDF dialog...');
+          printActiveInvoice();
+        } finally {
+          wrapper.remove();
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Save PDF';
+          }
+        }
       } else {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Save PDF';
+        }
         printActiveInvoice();
       }
     }
@@ -2444,9 +2542,9 @@
           <form onsubmit="saveHsnSettingsForm(event)" class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
             <div>
               <h3 class="font-serif text-lg font-bold text-charcoal">Automatic GST HSN Codes by Category</h3>
-              <p class="text-xs text-muted mt-0.5">These HSN codes are printed automatically on customer GST invoices based on the clothing category selected.</p>
+              <p class="text-xs text-muted mt-0.5">These HSN codes are printed automatically on customer GST invoices based on the product category selected.</p>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               ${CATEGORIES.map(cat => `
                 <div>
                   <label class="block text-xs font-semibold text-charcoal mb-1">${escapeHtml(cat)}</label>
