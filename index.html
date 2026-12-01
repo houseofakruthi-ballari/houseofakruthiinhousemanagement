@@ -2407,16 +2407,25 @@
       const filename = (bill.invoiceNumber || 'Invoice') + '.pdf';
 
       if (typeof html2pdf !== 'undefined') {
-        // Render off-screen at fixed A4 width so html2canvas captures the full invoice cleanly
+        // Render off-screen at fixed A4 width with zero horizontal offset so html2canvas captures the full left & right edges cleanly
+        const overlay = document.createElement('div');
+        overlay.style.position = 'fixed';
+        overlay.style.inset = '0';
+        overlay.style.overflow = 'hidden';
+        overlay.style.opacity = '0';
+        overlay.style.pointerEvents = 'none';
+        overlay.style.zIndex = '-1';
+        overlay.style.background = '#ffffff';
+
         const wrapper = document.createElement('div');
-        wrapper.style.position = 'fixed';
-        wrapper.style.left = '-9999px';
-        wrapper.style.top = '0';
         wrapper.style.width = '760px';
+        wrapper.style.margin = '0';
+        wrapper.style.padding = '0';
         wrapper.style.background = '#ffffff';
-        wrapper.style.zIndex = '-1';
         wrapper.innerHTML = buildInvoiceDocumentHtml(bill);
-        document.body.appendChild(wrapper);
+
+        overlay.appendChild(wrapper);
+        document.body.appendChild(overlay);
 
         const targetEl = wrapper.firstElementChild;
         const opt = {
@@ -2428,15 +2437,18 @@
             useCORS: true,
             allowTaint: true,
             backgroundColor: '#ffffff',
+            x: 0,
+            y: 0,
             scrollX: 0,
             scrollY: 0,
-            windowWidth: 800,
+            width: 760,
+            windowWidth: 760,
           },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         };
 
         try {
-          // Generate PDF as Data URI / ArrayBuffer so direct download works in Chrome, Safari, and iOS without WebKitBlobResource errors
+          // Generate PDF as Data URI so direct download works in Chrome, Safari, and iOS without WebKitBlobResource errors
           const pdfDataUri = await html2pdf().set(opt).from(targetEl).outputPdf('datauristring');
           const link = document.createElement('a');
           link.href = pdfDataUri;
@@ -2451,7 +2463,7 @@
           showToast('Opening Print / Save as PDF dialog...');
           printActiveInvoice();
         } finally {
-          wrapper.remove();
+          overlay.remove();
           if (btn) {
             btn.disabled = false;
             btn.textContent = 'Save PDF';
