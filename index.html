@@ -304,7 +304,7 @@
         Unlock Store
       </button>
 
-      <p class="text-[10px] text-muted mt-4">Created by <strong>Sachin Patil</strong> • 9591242221</p>
+      <p class="text-[10px] text-muted mt-4">Created by <strong>Sachin Patil</strong> • <a href="tel:9591242221" class="text-burgundy font-semibold hover:underline">9591242221</a></p>
     </div>
   </div>
 
@@ -2126,7 +2126,7 @@
     }
 
     // =========================================================================
-    // BILL HISTORY & TAX INVOICE VIEW / PDF / PRINT (WITH HSN COLUMN)
+    // BILL HISTORY & TAX INVOICE VIEW / PDF / PRINT (WITH HSN COLUMN + SAFARI FIX)
     // =========================================================================
     function setBillsSearch(val) {
       billsSearch = val;
@@ -2275,7 +2275,7 @@
               <tr style="background:#6B1D35;color:#ffffff;text-align:left;">
                 <th style="padding:8px 10px;">#</th>
                 <th style="padding:8px 10px;">Description</th>
-                <th style="padding:8px 10px;text-align:center;">HSN</th>
+                <th style="padding:8px 10px;text-align:center;">HSN/SAC</th>
                 <th style="padding:8px 10px;text-align:center;">Qty</th>
                 <th style="padding:8px 10px;text-align:right;">Rate</th>
                 <th style="padding:8px 10px;text-align:right;">GST</th>
@@ -2290,9 +2290,9 @@
                     <td style="padding:8px 10px;color:#746763;">${idx + 1}</td>
                     <td style="padding:8px 10px;">
                       <div style="font-weight:600;color:#2A2422;">${escapeHtml(it.name)}</div>
-                      <div style="font-size:10px;color:#746763;">${escapeHtml(it.category || '')}${it.variant ? ' • ' + escapeHtml(it.variant) : ''}</div>
+                      <div style="font-size:10px;color:#746763;">${escapeHtml(it.category || '')}${it.variant ? ' • ' + escapeHtml(it.variant) : ''} • HSN: <strong>${escapeHtml(hsn)}</strong></div>
                     </td>
-                    <td style="padding:8px 10px;text-align:center;font-weight:600;color:#555;">${escapeHtml(hsn)}</td>
+                    <td style="padding:8px 10px;text-align:center;font-weight:700;color:#6B1D35;">${escapeHtml(hsn)}</td>
                     <td style="padding:8px 10px;text-align:center;font-weight:600;">${it.qty}</td>
                     <td style="padding:8px 10px;text-align:right;">${formatINR(it.unitSellPrice)}</td>
                     <td style="padding:8px 10px;text-align:right;">${formatINR(it.lineGst)} <span style="font-size:10px;color:#746763;">(${it.gstRate}%)</span></td>
@@ -2401,11 +2401,13 @@
       const btn = document.getElementById('btn-save-pdf');
       if (btn) {
         btn.disabled = true;
-        btn.textContent = 'Generating PDF...';
+        btn.textContent = 'Downloading PDF...';
       }
 
+      const filename = (bill.invoiceNumber || 'Invoice') + '.pdf';
+
       if (typeof html2pdf !== 'undefined') {
-        // Build a dedicated, unclipped off-screen container at fixed A4 width so html2canvas captures cleanly
+        // Render off-screen at fixed A4 width so html2canvas captures the full invoice cleanly
         const wrapper = document.createElement('div');
         wrapper.style.position = 'fixed';
         wrapper.style.left = '-9999px';
@@ -2419,7 +2421,7 @@
         const targetEl = wrapper.firstElementChild;
         const opt = {
           margin: [8, 8, 8, 8],
-          filename: bill.invoiceNumber + '.pdf',
+          filename: filename,
           image: { type: 'jpeg', quality: 0.98 },
           html2canvas: {
             scale: 2,
@@ -2434,10 +2436,18 @@
         };
 
         try {
-          await html2pdf().set(opt).from(targetEl).save();
-          showToast('Saved ' + bill.invoiceNumber + '.pdf!');
+          // Generate PDF as Data URI / ArrayBuffer so direct download works in Chrome, Safari, and iOS without WebKitBlobResource errors
+          const pdfDataUri = await html2pdf().set(opt).from(targetEl).outputPdf('datauristring');
+          const link = document.createElement('a');
+          link.href = pdfDataUri;
+          link.download = filename;
+          link.style.display = 'none';
+          document.body.appendChild(link);
+          link.click();
+          setTimeout(() => link.remove(), 500);
+          showToast('Downloaded ' + filename + '!');
         } catch (err) {
-          console.error('PDF generation failed, falling back to print dialog:', err);
+          console.error('PDF download error, falling back to print dialog:', err);
           showToast('Opening Print / Save as PDF dialog...');
           printActiveInvoice();
         } finally {
