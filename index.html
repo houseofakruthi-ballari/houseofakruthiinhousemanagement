@@ -304,7 +304,7 @@
         Unlock Store
       </button>
 
-      <p class="text-[10px] text-muted mt-4">Created by <strong>Sachin Patil</strong> • <a href="tel:9591242221" class="text-burgundy font-semibold hover:underline">9591242221</a></p>
+      <p class="text-[10px] text-muted mt-4">Created by <strong>Sachin Patil</strong> • 9591242221</p>
     </div>
   </div>
 
@@ -373,6 +373,8 @@
     let invSearch = '';
     let invCategory = 'All';
     let billsSearch = '';
+    let billsMonthFilter = 'ALL';
+    let exportSelectedMonth = getCurrentMonthKey();
     let activeInvoiceBillId = null;
     let pendingItemImage = null;
 
@@ -388,7 +390,7 @@
     let unsubBills = null;
 
     // =========================================================================
-    // UTILITY FUNCTIONS
+    // UTILITY FUNCTIONS & MONTHLY HELPERS
     // =========================================================================
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
@@ -420,9 +422,76 @@
       return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     }
 
+    function getCurrentMonthKey() {
+      const now = new Date();
+      return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    }
+
+    function getMonthKeyFromDate(dateVal) {
+      if (!dateVal) return getCurrentMonthKey();
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return getCurrentMonthKey();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    }
+
+    function formatMonthLabel(monthKey) {
+      if (!monthKey || monthKey === 'ALL') return 'All Months';
+      const [y, m] = monthKey.split('-');
+      const d = new Date(Number(y), Number(m) - 1, 1);
+      if (isNaN(d.getTime())) return monthKey;
+      return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    }
+
+    function getAvailableMonthKeys() {
+      const keys = new Set([getCurrentMonthKey()]);
+      if (state && Array.isArray(state.bills)) {
+        state.bills.forEach(b => {
+          if (b.createdAt) keys.add(getMonthKeyFromDate(b.createdAt));
+        });
+      }
+      if (state && Array.isArray(state.inventory)) {
+        state.inventory.forEach(i => {
+          if (i.createdAt) keys.add(getMonthKeyFromDate(i.createdAt));
+        });
+      }
+      return Array.from(keys).sort((a, b) => b.localeCompare(a));
+    }
+
     function getHsnForCategory(category) {
       const customMap = (state && state.settings && state.settings.categoryHsn) || {};
       return customMap[category] || DEFAULT_CATEGORY_HSN[category] || '6206';
+    }
+
+    /**
+     * Groups inventory by normalized Product Name and returns products whose
+     * combined stock across all sizes/variants falls strictly below 2 (< 2).
+     */
+    function getLowStockProductsByName() {
+      if (!state || !Array.isArray(state.inventory)) return [];
+      const groups = new Map();
+
+      state.inventory.forEach((item) => {
+        const rawName = (item.name || 'Unnamed Product').trim();
+        const key = rawName.toLowerCase();
+        if (!groups.has(key)) {
+          groups.set(key, {
+            key,
+            name: rawName,
+            category: item.category || '',
+            imageUrl: item.imageUrl || '',
+            totalStock: 0,
+            items: [],
+          });
+        }
+        const entry = groups.get(key);
+        entry.totalStock += Math.max(0, Number(item.stock) || 0);
+        if (!entry.imageUrl && item.imageUrl) entry.imageUrl = item.imageUrl;
+        entry.items.push(item);
+      });
+
+      return Array.from(groups.values())
+        .filter((g) => g.totalStock < 2)
+        .sort((a, b) => a.totalStock - b.totalStock || a.name.localeCompare(b.name));
     }
 
     function getDefaultGstForCategory(category) {
@@ -1073,7 +1142,7 @@
         cartBadge.classList.toggle('hidden', cartCount === 0);
       }
 
-      const lowCount = state.inventory.filter(i => Number(i.stock) <= Number(i.lowStockThreshold ?? 3)).length;
+      const lowCount = getLowStockProductsByName().length;
       const lowBadge = document.getElementById('nav-lowstock-badge');
       if (lowBadge) {
         lowBadge.textContent = lowCount;
@@ -1242,7 +1311,7 @@
     }
 
     // =========================================================================
-    // DASHBOARD VIEW
+    // DASHBOARD VIEW (GROSS PROFIT WITH GST, GST RECEIVED, NET PROFIT EXCL. GST)
     // =========================================================================
     function renderDashboardView() {
       const totalItems = state.inventory.reduce((s, i) => s + (Number(i.stock) || 0), 0);
@@ -1253,13 +1322,20 @@
       }, 0);
 
       const totalSales = state.bills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0);
-      const totalProfit = state.bills.reduce((s, b) => {
+      const totalGstReceived = state.bills.reduce((s, b) => s + (Number(b.totalGst) || 0), 0);
+      const totalInternalCost = state.bills.reduce((s, b) => s + (Number(b.internalTotalCost) || 0), 0);
+
+      // Net Profit Excluding GST = (Subtotal Excl. GST - Discount) - Internal Cost
+      const netProfitExclGst = state.bills.reduce((s, b) => {
         const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
         const cost = Number(b.internalTotalCost) || 0;
         return s + (netRev - cost);
       }, 0);
 
-      const lowStockItems = state.inventory.filter(i => Number(i.stock) <= Number(i.lowStockThreshold ?? 3));
+      // Gross Profit With GST = Grand Total (Incl. GST) - Internal Cost
+      const grossProfitWithGst = totalSales - totalInternalCost;
+
+      const lowStockProducts = getLowStockProductsByName();
       const recentBills = state.bills.slice(0, 5);
 
       return `
@@ -1287,8 +1363,8 @@
             </div>
           </div>
 
-          <!-- KPI Cards -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- Sales, Profit & GST Breakdown Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
               <p class="text-xs font-medium text-muted">Total Sales (Incl. GST)</p>
               <p class="font-serif text-2xl font-bold text-charcoal mt-1">${formatINR(totalSales)}</p>
@@ -1296,9 +1372,21 @@
             </div>
 
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
-              <p class="text-xs font-medium text-muted">Net Store Profit (Internal)</p>
-              <p class="font-serif text-2xl font-bold text-emerald-700 mt-1">${formatINR(totalProfit)}</p>
-              <p class="text-[11px] text-muted mt-1.5">Excl. GST minus internal cost price</p>
+              <p class="text-xs font-medium text-muted">Gross Profit (With GST)</p>
+              <p class="font-serif text-2xl font-bold text-burgundy mt-1">${formatINR(grossProfitWithGst)}</p>
+              <p class="text-[11px] text-muted mt-1.5">Total collected (Incl. GST) minus item cost</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <p class="text-xs font-medium text-muted">GST Received from Customers</p>
+              <p class="font-serif text-2xl font-bold text-amber-700 mt-1">${formatINR(totalGstReceived)}</p>
+              <p class="text-[11px] text-muted mt-1.5">CGST + SGST collected on bills</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <p class="text-xs font-medium text-muted">Net Profit (Excluding GST)</p>
+              <p class="font-serif text-2xl font-bold text-emerald-700 mt-1">${formatINR(netProfitExclGst)}</p>
+              <p class="text-[11px] text-muted mt-1.5">Pure profit after deducting GST &amp; item cost</p>
             </div>
 
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
@@ -1316,30 +1404,39 @@
 
           <!-- Low Stock & Recent Bills -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <!-- Low Stock Alerts -->
+            <!-- Low Stock Alerts (By Product Name, Total Stock < 2) -->
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
               <div class="flex items-center justify-between mb-4">
-                <h3 class="font-serif text-lg font-bold text-charcoal">Low Stock Alerts</h3>
+                <div>
+                  <h3 class="font-serif text-lg font-bold text-charcoal">Low Stock Alerts</h3>
+                  <p class="text-[11px] text-muted">Products with total stock below 2 units</p>
+                </div>
                 <button onclick="switchView('inventory')" class="text-xs font-semibold text-burgundy hover:underline">Manage Stock →</button>
               </div>
-              ${lowStockItems.length === 0
-                ? `<div class="p-6 text-center rounded-xl bg-alabaster/70 text-xs text-muted">All items are well-stocked right now!</div>`
+              ${lowStockProducts.length === 0
+                ? `<div class="p-6 text-center rounded-xl bg-alabaster/70 text-xs text-muted">All products have 2 or more units in stock!</div>`
                 : `<div class="space-y-2.5">
-                    ${lowStockItems.slice(0, 6).map(item => `
-                      <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200/70">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                          ${item.imageUrl ? `<img src="${item.imageUrl}" alt="${escapeHtml(item.name)}" class="w-10 h-10 rounded-lg object-cover border border-amber-200 shrink-0" />` : ''}
-                          <div class="min-w-0">
-                            <p class="text-xs font-semibold text-charcoal truncate">${escapeHtml(item.name)}</p>
-                            <p class="text-[11px] text-muted">${escapeHtml(item.category)}${item.variant ? ' • ' + escapeHtml(item.variant) : ''}</p>
+                    ${lowStockProducts.slice(0, 8).map(prod => {
+                      const primaryItem = prod.items[0];
+                      const variantsSummary = prod.items
+                        .map(it => (it.variant ? it.variant + ' (' + it.stock + ')' : 'Standard (' + it.stock + ')'))
+                        .join(', ');
+                      return `
+                        <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                          <div class="flex items-center gap-2.5 min-w-0">
+                            ${prod.imageUrl ? `<img src="${prod.imageUrl}" alt="${escapeHtml(prod.name)}" class="w-10 h-10 rounded-lg object-cover border border-amber-200 shrink-0" />` : ''}
+                            <div class="min-w-0">
+                              <p class="text-xs font-semibold text-charcoal truncate">${escapeHtml(prod.name)}</p>
+                              <p class="text-[11px] text-muted truncate">${escapeHtml(prod.category)} • ${escapeHtml(variantsSummary)}</p>
+                            </div>
+                          </div>
+                          <div class="flex items-center gap-2 shrink-0">
+                            <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold">${prod.totalStock} left</span>
+                            ${primaryItem ? `<button onclick="adjustStock('${primaryItem.id}', 1)" class="px-2.5 py-1 rounded-lg bg-white border border-sand text-xs font-semibold hover:bg-alabaster">+1</button>` : ''}
                           </div>
                         </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                          <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold">${item.stock} left</span>
-                          <button onclick="adjustStock('${item.id}', 1)" class="px-2.5 py-1 rounded-lg bg-white border border-sand text-xs font-semibold hover:bg-alabaster">+1</button>
-                        </div>
-                      </div>
-                    `).join('')}
+                      `;
+                    }).join('')}
                   </div>`
               }
             </div>
@@ -2070,7 +2167,10 @@
                       ${filtered.map(item => {
                         const m = calcUnitMetrics(item.costPrice, item.sellingPrice, item.gstRate);
                         const hsn = item.hsnCode || getHsnForCategory(item.category);
-                        const isLow = Number(item.stock) <= Number(item.lowStockThreshold ?? 3);
+                        const productTotalStock = state.inventory
+                          .filter(x => (x.name || '').trim().toLowerCase() === (item.name || '').trim().toLowerCase())
+                          .reduce((sum, x) => sum + Math.max(0, Number(x.stock) || 0), 0);
+                        const isLow = productTotalStock < 2;
                         return `
                           <tr class="hover:bg-alabaster/50">
                             <td class="px-4 py-3">
@@ -2126,10 +2226,15 @@
     }
 
     // =========================================================================
-    // BILL HISTORY & TAX INVOICE VIEW / PDF / PRINT (WITH HSN COLUMN + SAFARI FIX)
+    // BILL HISTORY (MONTHLY CATEGORIZED) & TAX INVOICE VIEW / PDF / PRINT
     // =========================================================================
     function setBillsSearch(val) {
       billsSearch = val;
+      renderCurrentView();
+    }
+
+    function setBillsMonthFilter(val) {
+      billsMonthFilter = val;
       renderCurrentView();
     }
 
@@ -2150,76 +2255,134 @@
 
     function renderBillsView() {
       const q = billsSearch.trim().toLowerCase();
+      const monthKeys = getAvailableMonthKeys();
+
       const filtered = state.bills.filter(b => {
-        if (!q) return true;
-        return (
+        const bMonth = getMonthKeyFromDate(b.createdAt);
+        const matchMonth = billsMonthFilter === 'ALL' || bMonth === billsMonthFilter;
+        const matchSearch = !q ||
           (b.invoiceNumber && b.invoiceNumber.toLowerCase().includes(q)) ||
           (b.customerName && b.customerName.toLowerCase().includes(q)) ||
-          (b.customerPhone && b.customerPhone.toLowerCase().includes(q))
-        );
+          (b.customerPhone && b.customerPhone.toLowerCase().includes(q));
+        return matchMonth && matchSearch;
       });
+
+      // Group filtered bills by Month (YYYY-MM)
+      const groupedMap = new Map();
+      filtered.forEach(b => {
+        const mKey = getMonthKeyFromDate(b.createdAt);
+        if (!groupedMap.has(mKey)) groupedMap.set(mKey, []);
+        groupedMap.get(mKey).push(b);
+      });
+
+      const sortedGroups = Array.from(groupedMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
 
       return `
         <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 class="font-serif text-2xl font-bold text-charcoal">GST Bill History</h2>
-              <p class="text-xs text-muted mt-0.5">View, print, or save PDF Tax Invoices with automatic HSN codes anytime.</p>
+              <h2 class="font-serif text-2xl font-bold text-charcoal">Monthly GST Bill History</h2>
+              <p class="text-xs text-muted mt-0.5">Categorized month-by-month. View, print, save PDFs, or export monthly Excel reports.</p>
             </div>
             <button onclick="switchView('billing')" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm self-start sm:self-auto">
               + New GST Bill
             </button>
           </div>
 
-          <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm">
-            <input
-              type="text"
-              value="${escapeHtml(billsSearch)}"
-              oninput="setBillsSearch(this.value)"
-              placeholder="Search by invoice number, customer name, or mobile..."
-              class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy"
-            />
+          <!-- Month Selector & Search Bar -->
+          <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm flex flex-col sm:flex-row gap-3">
+            <div class="sm:w-56">
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Filter by Month</label>
+              <select
+                onchange="setBillsMonthFilter(this.value)"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+              >
+                <option value="ALL" ${billsMonthFilter === 'ALL' ? 'selected' : ''}>All Months (${state.bills.length})</option>
+                ${monthKeys.map(mk => {
+                  const count = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === mk).length;
+                  return `<option value="${mk}" ${billsMonthFilter === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))} (${count})</option>`;
+                }).join('')}
+              </select>
+            </div>
+            <div class="flex-1">
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Bills</label>
+              <input
+                type="text"
+                value="${escapeHtml(billsSearch)}"
+                oninput="setBillsSearch(this.value)"
+                placeholder="Search by invoice number, customer name, or mobile..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 text-sm focus:outline-none focus:border-burgundy"
+              />
+            </div>
           </div>
 
-          <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
-            ${filtered.length === 0
-              ? `<div class="p-10 text-center text-xs text-muted">No bills found.</div>`
-              : `<div class="overflow-x-auto">
-                  <table class="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr class="bg-alabaster border-b border-sand text-[11px] uppercase tracking-wider text-muted">
-                        <th class="px-4 py-3 font-semibold">Invoice #</th>
-                        <th class="px-4 py-3 font-semibold">Date</th>
-                        <th class="px-4 py-3 font-semibold">Customer</th>
-                        <th class="px-4 py-3 font-semibold">Payment</th>
-                        <th class="px-4 py-3 font-semibold text-right">GST</th>
-                        <th class="px-4 py-3 font-semibold text-right">Total</th>
-                        <th class="px-4 py-3 font-semibold text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y divide-sand/70">
-                      ${filtered.map(b => `
-                        <tr class="hover:bg-alabaster/50">
-                          <td class="px-4 py-3 font-bold text-burgundy">${escapeHtml(b.invoiceNumber)}</td>
-                          <td class="px-4 py-3 text-muted">${new Date(b.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
-                          <td class="px-4 py-3">
-                            <p class="font-semibold text-charcoal">${escapeHtml(b.customerName || 'Walk-in Customer')}</p>
-                            ${b.customerPhone ? `<p class="text-[11px] text-muted">${escapeHtml(b.customerPhone)}</p>` : ''}
-                          </td>
-                          <td class="px-4 py-3">${escapeHtml(b.paymentMode)}</td>
-                          <td class="px-4 py-3 text-right text-muted">${formatINR(b.totalGst)}</td>
-                          <td class="px-4 py-3 text-right font-bold text-charcoal">${formatINR(b.grandTotal)}</td>
-                          <td class="px-4 py-3 text-right whitespace-nowrap">
-                            <button onclick="openInvoiceModal('${b.id}')" class="px-3 py-1 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundy-dark mr-1">View / PDF</button>
-                            <button onclick="deleteBill('${b.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
-                          </td>
-                        </tr>
-                      `).join('')}
-                    </tbody>
-                  </table>
-                </div>`
-            }
-          </div>
+          ${sortedGroups.length === 0
+            ? `<div class="bg-white rounded-2xl border border-sand p-10 text-center text-xs text-muted shadow-sm">No bills found for the selected month or search filter.</div>`
+            : sortedGroups.map(([mKey, monthBills]) => {
+                const mSales = monthBills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0);
+                const mGst = monthBills.reduce((s, b) => s + (Number(b.totalGst) || 0), 0);
+                const mNetProfit = monthBills.reduce((s, b) => {
+                  const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
+                  return s + (netRev - (Number(b.internalTotalCost) || 0));
+                }, 0);
+
+                return `
+                  <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
+                    <!-- Month Header Banner -->
+                    <div class="px-4 py-3.5 bg-alabaster border-b border-sand flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h3 class="font-serif text-base font-bold text-burgundy">${escapeHtml(formatMonthLabel(mKey))}</h3>
+                        <p class="text-[11px] text-muted mt-0.5">
+                          <strong>${monthBills.length}</strong> Bills • Sales: <strong class="text-charcoal">${formatINR(mSales)}</strong> • GST: <strong class="text-amber-800">${formatINR(mGst)}</strong> • Net Profit (Excl. GST): <strong class="text-emerald-700">${formatINR(mNetProfit)}</strong>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onclick="exportMonthlyBillsCsv('${mKey}')"
+                        class="px-3 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal hover:bg-blush hover:text-burgundy transition self-start sm:self-auto"
+                      >
+                        Download ${escapeHtml(formatMonthLabel(mKey))} Bills (Excel)
+                      </button>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                      <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr class="bg-white border-b border-sand text-[11px] uppercase tracking-wider text-muted">
+                            <th class="px-4 py-3 font-semibold">Invoice #</th>
+                            <th class="px-4 py-3 font-semibold">Date</th>
+                            <th class="px-4 py-3 font-semibold">Customer</th>
+                            <th class="px-4 py-3 font-semibold">Payment</th>
+                            <th class="px-4 py-3 font-semibold text-right">GST</th>
+                            <th class="px-4 py-3 font-semibold text-right">Total</th>
+                            <th class="px-4 py-3 font-semibold text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-sand/70">
+                          ${monthBills.map(b => `
+                            <tr class="hover:bg-alabaster/50">
+                              <td class="px-4 py-3 font-bold text-burgundy">${escapeHtml(b.invoiceNumber)}</td>
+                              <td class="px-4 py-3 text-muted">${new Date(b.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                              <td class="px-4 py-3">
+                                <p class="font-semibold text-charcoal">${escapeHtml(b.customerName || 'Walk-in Customer')}</p>
+                                ${b.customerPhone ? `<p class="text-[11px] text-muted">${escapeHtml(b.customerPhone)}</p>` : ''}
+                              </td>
+                              <td class="px-4 py-3">${escapeHtml(b.paymentMode)}</td>
+                              <td class="px-4 py-3 text-right text-muted">${formatINR(b.totalGst)}</td>
+                              <td class="px-4 py-3 text-right font-bold text-charcoal">${formatINR(b.grandTotal)}</td>
+                              <td class="px-4 py-3 text-right whitespace-nowrap">
+                                <button onclick="openInvoiceModal('${b.id}')" class="px-3 py-1 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundy-dark mr-1">View / PDF</button>
+                                <button onclick="deleteBill('${b.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
+                              </td>
+                            </tr>
+                          `).join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                `;
+              }).join('')
+          }
         </div>
       `;
     }
@@ -2269,7 +2432,7 @@
             ${bill.customerGstin ? `<div style="text-align:right;"><span style="color:#746763;font-size:10px;text-transform:uppercase;">Customer GSTIN</span><p style="margin:2px 0 0;font-weight:700;">${escapeHtml(bill.customerGstin)}</p></div>` : ''}
           </div>
 
-          <!-- Line Items Table (NO COST PRICE SHOWN, AUTOMATIC HSN INCLUDED) -->
+          <!-- Line Items Table (NO COST PRICE SHOWN, PROMINENT HSN/SAC COLUMN) -->
           <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:12px;">
             <thead>
               <tr style="background:#6B1D35;color:#ffffff;text-align:left;">
@@ -2290,7 +2453,7 @@
                     <td style="padding:8px 10px;color:#746763;">${idx + 1}</td>
                     <td style="padding:8px 10px;">
                       <div style="font-weight:600;color:#2A2422;">${escapeHtml(it.name)}</div>
-                      <div style="font-size:10px;color:#746763;">${escapeHtml(it.category || '')}${it.variant ? ' • ' + escapeHtml(it.variant) : ''} • HSN: <strong>${escapeHtml(hsn)}</strong></div>
+                      <div style="font-size:10px;color:#746763;">${escapeHtml(it.category || '')}${it.variant ? ' • ' + escapeHtml(it.variant) : ''} • HSN: ${escapeHtml(hsn)}</div>
                     </td>
                     <td style="padding:8px 10px;text-align:center;font-weight:700;color:#6B1D35;">${escapeHtml(hsn)}</td>
                     <td style="padding:8px 10px;text-align:center;font-weight:600;">${it.qty}</td>
@@ -2383,7 +2546,6 @@
       if (!stage) return;
       stage.innerHTML = buildInvoiceDocumentHtml(bill);
 
-      // Give the browser one frame to paint #print-stage before opening print dialog
       requestAnimationFrame(() => {
         setTimeout(() => {
           window.print();
@@ -2404,33 +2566,25 @@
         btn.textContent = 'Downloading PDF...';
       }
 
-      const filename = (bill.invoiceNumber || 'Invoice') + '.pdf';
+      const safeFilename = (bill.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
 
       if (typeof html2pdf !== 'undefined') {
-        // Render off-screen at fixed A4 width with zero horizontal offset so html2canvas captures the full left & right edges cleanly
-        const overlay = document.createElement('div');
-        overlay.style.position = 'fixed';
-        overlay.style.inset = '0';
-        overlay.style.overflow = 'hidden';
-        overlay.style.opacity = '0';
-        overlay.style.pointerEvents = 'none';
-        overlay.style.zIndex = '-1';
-        overlay.style.background = '#ffffff';
-
         const wrapper = document.createElement('div');
+        wrapper.style.position = 'fixed';
+        wrapper.style.left = '0';
+        wrapper.style.top = '0';
         wrapper.style.width = '760px';
-        wrapper.style.margin = '0';
-        wrapper.style.padding = '0';
         wrapper.style.background = '#ffffff';
+        wrapper.style.opacity = '0.01';
+        wrapper.style.pointerEvents = 'none';
+        wrapper.style.zIndex = '-1';
         wrapper.innerHTML = buildInvoiceDocumentHtml(bill);
-
-        overlay.appendChild(wrapper);
-        document.body.appendChild(overlay);
+        document.body.appendChild(wrapper);
 
         const targetEl = wrapper.firstElementChild;
         const opt = {
           margin: [8, 8, 8, 8],
-          filename: filename,
+          filename: safeFilename,
           image: { type: 'jpeg', quality: 0.98 },
           html2canvas: {
             scale: 2,
@@ -2448,22 +2602,20 @@
         };
 
         try {
-          // Generate PDF as Data URI so direct download works in Chrome, Safari, and iOS without WebKitBlobResource errors
           const pdfDataUri = await html2pdf().set(opt).from(targetEl).outputPdf('datauristring');
           const link = document.createElement('a');
           link.href = pdfDataUri;
-          link.download = filename;
-          link.style.display = 'none';
+          link.download = safeFilename;
           document.body.appendChild(link);
           link.click();
-          setTimeout(() => link.remove(), 500);
-          showToast('Downloaded ' + filename + '!');
+          link.remove();
+          showToast('Downloaded ' + safeFilename + '!');
         } catch (err) {
-          console.error('PDF download error, falling back to print dialog:', err);
+          console.error('PDF download error:', err);
           showToast('Opening Print / Save as PDF dialog...');
           printActiveInvoice();
         } finally {
-          overlay.remove();
+          wrapper.remove();
           if (btn) {
             btn.disabled = false;
             btn.textContent = 'Save PDF';
@@ -2492,19 +2644,27 @@
     }
 
     // =========================================================================
-    // SETTINGS, STORE PIN, FACE ID, HSN MAPPING & CLOUD SYNC VIEW
+    // SETTINGS, STORE PIN, FACE ID, HSN MAPPING & MONTHLY EXCEL EXPORTS
     // =========================================================================
+    function setExportSelectedMonth(val) {
+      exportSelectedMonth = val;
+    }
+
     function renderSettingsView() {
       const s = state.settings;
       const hasBiometric = Boolean(getRegisteredBiometricId());
       const bioSupported = isBiometricSupported();
       const hsnMap = { ...DEFAULT_CATEGORY_HSN, ...(s.categoryHsn || {}) };
+      const monthKeys = getAvailableMonthKeys();
+      if (!monthKeys.includes(exportSelectedMonth)) {
+        exportSelectedMonth = monthKeys[0] || getCurrentMonthKey();
+      }
 
       return `
         <div class="space-y-6 max-w-4xl">
           <div>
             <h2 class="font-serif text-2xl font-bold text-charcoal">Settings, Face ID, PIN &amp; Sync</h2>
-            <p class="text-xs text-muted mt-0.5">Configure Face ID unlock, Store PIN, automatic category HSN codes, and multi-device cloud sync.</p>
+            <p class="text-xs text-muted mt-0.5">Configure Face ID unlock, Store PIN, automatic category HSN codes, monthly Excel reports, and live sync.</p>
           </div>
 
           <!-- Multi-Device Live Sync Card -->
@@ -2521,6 +2681,46 @@
               <button type="button" onclick="changeStoreSyncCode()" class="px-5 py-2.5 rounded-xl bg-charcoal text-white text-xs sm:text-sm font-semibold hover:bg-black transition">
                 Connect
               </button>
+            </div>
+          </div>
+
+          <!-- Monthly Excel / CSV Reports & Backups -->
+          <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
+            <div>
+              <h3 class="font-serif text-lg font-bold text-charcoal">Monthly Excel / CSV Reports &amp; Backups</h3>
+              <p class="text-xs text-muted mt-0.5">Select a month to download separate Excel (.csv) files for <strong>Monthly Stock Inventory</strong> and <strong>Monthly Bills Generated</strong>.</p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-alabaster/70 border border-sand flex flex-col sm:flex-row sm:items-end gap-3">
+              <div class="sm:w-56">
+                <label class="block text-[11px] font-semibold text-charcoal mb-1">Select Month for Excel Export</label>
+                <select
+                  id="export-month-select"
+                  onchange="setExportSelectedMonth(this.value)"
+                  class="w-full px-3.5 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+                >
+                  ${monthKeys.map(mk => `<option value="${mk}" ${exportSelectedMonth === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))}</option>`).join('')}
+                </select>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="exportMonthlyInventoryCsv(document.getElementById('export-month-select').value)" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
+                  Download Monthly Stock Inventory (Excel)
+                </button>
+                <button type="button" onclick="exportMonthlyBillsCsv(document.getElementById('export-month-select').value)" class="px-4 py-2 rounded-xl bg-charcoal text-white text-xs font-semibold hover:bg-black transition shadow-sm">
+                  Download Monthly Bills Generated (Excel)
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2.5 pt-1">
+              <button type="button" onclick="exportInventoryCsv()" class="px-4 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-sand/50">Export All-Time Inventory (Excel)</button>
+              <button type="button" onclick="exportBillsCsv()" class="px-4 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-sand/50">Export All-Time Bills (Excel)</button>
+              <button type="button" onclick="exportBackupJson()" class="px-4 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-sand/50">Export Full Backup (.json)</button>
+              <label class="cursor-pointer px-4 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-sand/50">
+                Import Backup (.json)
+                <input type="file" accept=".json" class="hidden" onchange="importBackupJson(event)" />
+              </label>
+              <button type="button" onclick="startFreshData()" class="px-4 py-2 rounded-xl border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100">Clear Sample Data / Start Fresh</button>
             </div>
           </div>
 
@@ -2656,21 +2856,6 @@
               </button>
             </div>
           </form>
-
-          <!-- Data Backup & Reset -->
-          <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
-            <h3 class="font-serif text-lg font-bold text-charcoal">Backups &amp; Data Management</h3>
-            <div class="flex flex-wrap gap-2.5">
-              <button type="button" onclick="exportBackupJson()" class="px-4 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-sand/50">Export Backup (.json)</button>
-              <label class="cursor-pointer px-4 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-sand/50">
-                Import Backup (.json)
-                <input type="file" accept=".json" class="hidden" onchange="importBackupJson(event)" />
-              </label>
-              <button type="button" onclick="exportInventoryCsv()" class="px-4 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-sand/50">Export Inventory CSV</button>
-              <button type="button" onclick="exportBillsCsv()" class="px-4 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-sand/50">Export Bills CSV</button>
-              <button type="button" onclick="startFreshData()" class="px-4 py-2 rounded-xl border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100">Clear Sample Data / Start Fresh</button>
-            </div>
-          </div>
         </div>
       `;
     }
@@ -2801,34 +2986,152 @@
       reader.readAsText(file);
     }
 
+    function downloadExcelCsvFile(rows, filename) {
+      // Prepend UTF-8 BOM (\uFEFF) so Microsoft Excel opens ₹ symbols cleanly
+      const csv = '\uFEFF' + rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportMonthlyInventoryCsv(monthKey) {
+      const targetMonth = monthKey || getCurrentMonthKey();
+      const monthBills = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === targetMonth);
+
+      // Calculate units sold per inventory item in that month
+      const soldByItemId = {};
+      monthBills.forEach(b => {
+        (b.items || []).forEach(it => {
+          soldByItemId[it.itemId] = (soldByItemId[it.itemId] || 0) + (Number(it.qty) || 0);
+        });
+      });
+
+      const rows = [[
+        'Month',
+        'Date Added',
+        'Product Name',
+        'Category',
+        'HSN',
+        'Size / Variant',
+        'Cost Price (INR)',
+        'Selling Price Excl GST (INR)',
+        'GST Rate (%)',
+        'Customer Price Incl GST (INR)',
+        'Units Sold in Month',
+        'Current Stock Remaining',
+        'Remaining Stock Cost Value (INR)',
+      ]];
+
+      state.inventory.forEach(i => {
+        const m = calcUnitMetrics(i.costPrice, i.sellingPrice, i.gstRate);
+        const addedDate = i.createdAt ? new Date(i.createdAt).toLocaleDateString('en-IN') : '';
+        const soldInMonth = soldByItemId[i.id] || 0;
+        const remCostVal = (Number(i.costPrice) || 0) * (Number(i.stock) || 0);
+        rows.push([
+          formatMonthLabel(targetMonth),
+          addedDate,
+          i.name,
+          i.category,
+          i.hsnCode || getHsnForCategory(i.category),
+          i.variant || '',
+          m.cost.toFixed(2),
+          m.sellExcl.toFixed(2),
+          m.rate,
+          m.customerPriceInclGst.toFixed(2),
+          soldInMonth,
+          i.stock,
+          remCostVal.toFixed(2),
+        ]);
+      });
+
+      downloadExcelCsvFile(rows, 'House_of_Akruthi_Stock_Inventory_' + targetMonth + '.csv');
+      showToast('Downloaded Stock Inventory Excel for ' + formatMonthLabel(targetMonth));
+    }
+
+    function exportMonthlyBillsCsv(monthKey) {
+      const targetMonth = monthKey || getCurrentMonthKey();
+      const monthBills = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === targetMonth);
+
+      const rows = [[
+        'Month',
+        'Invoice Number',
+        'Date',
+        'Customer Name',
+        'Customer Phone',
+        'Customer GSTIN',
+        'Payment Mode',
+        'Items & HSN',
+        'Taxable Subtotal Excl GST (INR)',
+        'CGST (INR)',
+        'SGST (INR)',
+        'Total GST Received (INR)',
+        'Discount (INR)',
+        'Grand Total With GST (INR)',
+        'Internal Item Cost (INR)',
+        'Gross Profit With GST (INR)',
+        'Net Profit Excl GST (INR)',
+      ]];
+
+      monthBills.forEach(b => {
+        const totalGst = Number(b.totalGst) || 0;
+        const grandTotal = Number(b.grandTotal) || 0;
+        const internalCost = Number(b.internalTotalCost) || 0;
+        const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
+        const grossProfitWithGst = grandTotal - internalCost;
+        const netProfitExclGst = netRev - internalCost;
+        const itemsSummary = (b.items || []).map(it => {
+          const hsn = it.hsnCode || getHsnForCategory(it.category);
+          return it.name + ' (HSN ' + hsn + ') x' + it.qty;
+        }).join('; ');
+
+        rows.push([
+          formatMonthLabel(targetMonth),
+          b.invoiceNumber,
+          new Date(b.createdAt).toLocaleDateString('en-IN'),
+          b.customerName || 'Walk-in Customer',
+          b.customerPhone || '',
+          b.customerGstin || '',
+          b.paymentMode,
+          itemsSummary,
+          (Number(b.subtotalExclGst) || 0).toFixed(2),
+          (totalGst / 2).toFixed(2),
+          (totalGst / 2).toFixed(2),
+          totalGst.toFixed(2),
+          (Number(b.discount) || 0).toFixed(2),
+          grandTotal.toFixed(2),
+          internalCost.toFixed(2),
+          grossProfitWithGst.toFixed(2),
+          netProfitExclGst.toFixed(2),
+        ]);
+      });
+
+      downloadExcelCsvFile(rows, 'House_of_Akruthi_Bills_' + targetMonth + '.csv');
+      showToast('Downloaded Bills Excel for ' + formatMonthLabel(targetMonth));
+    }
+
     function exportInventoryCsv() {
       const rows = [['Name', 'Category', 'HSN', 'Variant', 'CostPrice', 'SellingPriceExclGST', 'GSTRate', 'Stock']];
       state.inventory.forEach(i => {
         rows.push([i.name, i.category, i.hsnCode || getHsnForCategory(i.category), i.variant || '', i.costPrice, i.sellingPrice, i.gstRate, i.stock]);
       });
-      const csv = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'house_of_akruthi_inventory.csv';
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadExcelCsvFile(rows, 'house_of_akruthi_all_inventory.csv');
     }
 
     function exportBillsCsv() {
-      const rows = [['InvoiceNumber', 'Date', 'CustomerName', 'Phone', 'PaymentMode', 'SubtotalExclGST', 'GST', 'Discount', 'GrandTotal']];
+      const rows = [['InvoiceNumber', 'Date', 'CustomerName', 'Phone', 'PaymentMode', 'SubtotalExclGST', 'GST', 'Discount', 'GrandTotal', 'GrossProfitWithGST', 'NetProfitExclGST']];
       state.bills.forEach(b => {
-        rows.push([b.invoiceNumber, b.createdAt, b.customerName, b.customerPhone || '', b.paymentMode, b.subtotalExclGst, b.totalGst, b.discount || 0, b.grandTotal]);
+        const grand = Number(b.grandTotal) || 0;
+        const cost = Number(b.internalTotalCost) || 0;
+        const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
+        rows.push([b.invoiceNumber, b.createdAt, b.customerName, b.customerPhone || '', b.paymentMode, b.subtotalExclGst, b.totalGst, b.discount || 0, grand, (grand - cost).toFixed(2), (netRev - cost).toFixed(2)]);
       });
-      const csv = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'house_of_akruthi_bills.csv';
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadExcelCsvFile(rows, 'house_of_akruthi_all_bills.csv');
     }
 
     function startFreshData() {
@@ -2875,6 +3178,8 @@
       setInvSearch,
       setInvCategory,
       setBillsSearch,
+      setBillsMonthFilter,
+      setExportSelectedMonth,
       addToCart,
       updateCartQty,
       clearCart,
@@ -2901,6 +3206,8 @@
       changeStoreSyncCode,
       exportBackupJson,
       importBackupJson,
+      exportMonthlyInventoryCsv,
+      exportMonthlyBillsCsv,
       exportInventoryCsv,
       exportBillsCsv,
       startFreshData,
