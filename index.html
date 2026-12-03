@@ -354,7 +354,11 @@
     const CATEGORIES = ['Kurtas', 'Kurta Sets', 'Traditional Wear', 'Hair Clutches', 'Bracelet & Minimal Chain'];
     const APPAREL_CATEGORIES = ['Kurtas', 'Kurta Sets', 'Traditional Wear'];
     const GST_RATES = [0, 3, 5, 12, 18];
+    const EXPENSE_SPENDERS = ['G E AMRUTHA', 'ANUSHA'];
     const EXPENSE_CATEGORIES = [
+      'Travel',
+      'Food',
+      'Stock Purchase',
       'Packaging & Carry Bags',
       'Courier & Shipping',
       'Tailoring & Alterations',
@@ -362,7 +366,7 @@
       'Instagram & Marketing Ads',
       'Staff & Miscellaneous',
     ];
-
+    const MAX_EXPENSE_PDF_BYTES = 10 * 1024 * 1024; // 10 MB limit
     // Standard Indian GST HSN Codes by Category
     const DEFAULT_CATEGORY_HSN = {
       'Kurtas': '6206',
@@ -411,11 +415,14 @@
 
     let billsSearch = '';
     let billsMonthFilter = 'ALL';
+    let billsFyFilter = 'ALL';
     let customersSearch = '';
     let expensesMonthFilter = getCurrentMonthKey();
+    let expensesFyFilter = 'ALL';
     let exportSelectedMonth = getCurrentMonthKey();
     let activeInvoiceBillId = null;
     let pendingItemImage = null;
+    let pendingExpensePdf = null;
 
     // Cloud Sync & Lock State
     let isUnlocked = false;
@@ -505,6 +512,61 @@
         });
       }
       return Array.from(keys).sort((a, b) => b.localeCompare(a));
+    }
+
+    // Indian Financial Year Helper (Apr 1 to Mar 31, e.g., "2026-27")
+    function getFinancialYearKeyFromDate(dateVal) {
+      const d = dateVal ? new Date(dateVal) : new Date();
+      const valid = isNaN(d.getTime()) ? new Date() : d;
+      const year = valid.getFullYear();
+      const month = valid.getMonth(); // 0 = Jan, 3 = Apr
+      const startYear = month >= 3 ? year : year - 1;
+      const endShort = String(startYear + 1).slice(-2);
+      return `${startYear}-${endShort}`;
+    }
+
+    function formatFinancialYearLabel(fyKey) {
+      if (!fyKey || fyKey === 'ALL') return 'All Financial Years';
+      return 'FY ' + fyKey + ' (Apr – Mar)';
+    }
+
+    function getAvailableFinancialYears() {
+      const fys = new Set([getFinancialYearKeyFromDate(new Date())]);
+      if (state && Array.isArray(state.bills)) {
+        state.bills.forEach(b => {
+          if (b.createdAt) fys.add(getFinancialYearKeyFromDate(b.createdAt));
+        });
+      }
+      if (state && Array.isArray(state.expenses)) {
+        state.expenses.forEach(e => {
+          if (e.date) fys.add(getFinancialYearKeyFromDate(e.date));
+        });
+      }
+      return Array.from(fys).sort((a, b) => b.localeCompare(a));
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    function dataUrlToBlob(dataUrl) {
+      const parts = String(dataUrl).split(',');
+      const mimeMatch = parts[0].match(/:(.*?);/);
+      const mime = mimeMatch ? mimeMatch[1] : 'application/pdf';
+      const byteString = atob(parts[1] || '');
+      const ab = new ArrayBuffer(byteString.length);
+      const ia = new Uint8Array(ab);
+      for (let i = 0; i < byteString.length; i++) {
+        ia[i] = byteString.charCodeAt(i);
+      }
+      return new Blob([ab], { type: mime });
     }
 
     function getHsnForCategory(category) {
@@ -2793,6 +2855,54 @@
       renderCurrentView();
     }
 
+    function setBillsFyFilter(val) {
+      billsFyFilter = val;
+      if (val !== 'ALL' && billsMonthFilter !== 'ALL') {
+        if (getFinancialYearKeyFromDate(billsMonthFilter + '-01') !== val) {
+          billsMonthFilter = 'ALL';
+        }
+      }
+      renderCurrentView();
+    }
+
+    async function downloadBulkCustomerBillsPdf(scopeType, scopeValue) {
+      if (typeof html2pdf === 'undefined') {
+        showToast('PDF library still loading. Please try again in a moment.', 'error');
+        return;
+      }
+
+      const targetBills = (state.bills || []).filter(b => {
+        if (scopeType === 'MONTH') return getMonthKeyFromDate(b.createdAt) === scopeValue;
+        if (scopeType === 'FY') return getFinancialYearKeyFromDate(b.createdAt) === scopeValue;
+        return true;
+      });
+
+      if (targetBills.length === 0) {
+        showToast('No customer bills found for this period.', 'error');
+        return;
+      }
+
+      const label = scopeType === 'MONTH'
+        ? formatMonthLabel(scopeValue)
+        : (scopeType === 'FY' ? 'FY ' + scopeValue : 'All');
+
+      showToast(`Preparing ${targetBills.length} customer bill PDFs for ${label}...`);
+
+      for (let i = 0; i < targetBills.length; i++) {
+        const bill = targetBills[i];
+        try {
+          const { pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
+          const prefix = scopeType === 'FY' ? `FY_${scopeValue}_` : (scopeType === 'MONTH' ? `${scopeValue}_` : '');
+          triggerBlobDownload(pdfBlob, prefix + safeFilename);
+          await new Promise(r => setTimeout(r, 320));
+        } catch (err) {
+          console.error('Bulk bill PDF error:', err);
+        }
+      }
+
+      showToast(`Downloaded ${targetBills.length} customer bill PDF(s) for ${label}!`);
+    }
+
     function deleteBill(billId) {
       const bill = state.bills.find(b => b.id === billId);
       if (!bill) return;
@@ -2924,15 +3034,18 @@
     function renderBillsView() {
       const q = billsSearch.trim().toLowerCase();
       const monthKeys = getAvailableMonthKeys();
+      const fyKeys = getAvailableFinancialYears();
 
       const filtered = state.bills.filter(b => {
         const bMonth = getMonthKeyFromDate(b.createdAt);
+        const bFy = getFinancialYearKeyFromDate(b.createdAt);
         const matchMonth = billsMonthFilter === 'ALL' || bMonth === billsMonthFilter;
+        const matchFy = billsFyFilter === 'ALL' || bFy === billsFyFilter;
         const matchSearch = !q ||
           (b.invoiceNumber && b.invoiceNumber.toLowerCase().includes(q)) ||
           (b.customerName && b.customerName.toLowerCase().includes(q)) ||
           (b.customerPhone && b.customerPhone.toLowerCase().includes(q));
-        return matchMonth && matchSearch;
+        return matchMonth && matchFy && matchSearch;
       });
 
       const groupedMap = new Map();
@@ -2943,48 +3056,86 @@
       });
 
       const sortedGroups = Array.from(groupedMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+      const activeDownloadMonth = billsMonthFilter !== 'ALL' ? billsMonthFilter : getCurrentMonthKey();
+      const activeDownloadFy = billsFyFilter !== 'ALL' ? billsFyFilter : getFinancialYearKeyFromDate(new Date());
 
       return `
         <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 class="font-serif text-2xl font-bold text-charcoal">Monthly Bill History</h2>
-              <p class="text-xs text-muted mt-0.5">Categorized month-by-month. View, share 4K PDF on WhatsApp, save PDFs, or export monthly Excel reports.</p>
+              <h2 class="font-serif text-2xl font-bold text-charcoal">Monthly &amp; Financial Year Bill History</h2>
+              <p class="text-xs text-muted mt-0.5">Filter by Financial Year or Month, share 4K PDFs on WhatsApp, or batch-download customer bill PDFs.</p>
             </div>
             <button onclick="switchView('billing')" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm self-start sm:self-auto">
               + New Bill
             </button>
           </div>
 
-          <!-- Month Selector & Search Bar -->
-          <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm flex flex-col sm:flex-row gap-3">
-            <div class="sm:w-56">
-              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Filter by Month</label>
-              <select
-                onchange="setBillsMonthFilter(this.value)"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-              >
-                <option value="ALL" ${billsMonthFilter === 'ALL' ? 'selected' : ''}>All Months (${state.bills.length})</option>
-                ${monthKeys.map(mk => {
-                  const count = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === mk).length;
-                  return `<option value="${mk}" ${billsMonthFilter === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))} (${count})</option>`;
-                }).join('')}
-              </select>
+          <!-- Financial Year, Month Selector & Search Bar + Bulk PDF Downloads -->
+          <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm space-y-3">
+            <div class="flex flex-col sm:flex-row gap-3">
+              <div class="sm:w-52">
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Financial Year</label>
+                <select
+                  onchange="setBillsFyFilter(this.value)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+                >
+                  <option value="ALL" ${billsFyFilter === 'ALL' ? 'selected' : ''}>All Financial Years</option>
+                  ${fyKeys.map(fy => {
+                    const count = state.bills.filter(b => getFinancialYearKeyFromDate(b.createdAt) === fy).length;
+                    return `<option value="${fy}" ${billsFyFilter === fy ? 'selected' : ''}>${escapeHtml(formatFinancialYearLabel(fy))} (${count})</option>`;
+                  }).join('')}
+                </select>
+              </div>
+              <div class="sm:w-52">
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Filter by Month</label>
+                <select
+                  onchange="setBillsMonthFilter(this.value)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+                >
+                  <option value="ALL" ${billsMonthFilter === 'ALL' ? 'selected' : ''}>All Months (${state.bills.length})</option>
+                  ${monthKeys.map(mk => {
+                    const count = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === mk).length;
+                    return `<option value="${mk}" ${billsMonthFilter === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))} (${count})</option>`;
+                  }).join('')}
+                </select>
+              </div>
+              <div class="flex-1">
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Bills</label>
+                <input
+                  type="text"
+                  value="${escapeHtml(billsSearch)}"
+                  oninput="setBillsSearch(this.value)"
+                  placeholder="Search by invoice number, customer name, or mobile..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
+                />
+              </div>
             </div>
-            <div class="flex-1">
-              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Bills</label>
-              <input
-                type="text"
-                value="${escapeHtml(billsSearch)}"
-                oninput="setBillsSearch(this.value)"
-                placeholder="Search by invoice number, customer name, or mobile..."
-                class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm focus:outline-none focus:border-burgundy"
-              />
+
+            <!-- Bulk Customer Bill PDF Downloads (Month-wise & FY-wise) -->
+            <div class="pt-2.5 border-t border-sand/70 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-muted">Bulk Download Customer Bill PDFs:</span>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onclick="downloadBulkCustomerBillsPdf('MONTH', '${activeDownloadMonth}')"
+                  class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm"
+                >
+                  Download ${escapeHtml(formatMonthLabel(activeDownloadMonth))} PDFs
+                </button>
+                <button
+                  type="button"
+                  onclick="downloadBulkCustomerBillsPdf('FY', '${activeDownloadFy}')"
+                  class="px-3.5 py-1.5 rounded-xl bg-charcoal text-white text-xs font-semibold hover:bg-black transition shadow-sm"
+                >
+                  Download FY ${escapeHtml(activeDownloadFy)} PDFs
+                </button>
+              </div>
             </div>
           </div>
 
           ${sortedGroups.length === 0
-            ? `<div class="bg-white rounded-2xl border border-sand p-10 text-center text-xs text-muted shadow-sm">No bills found for the selected month or search filter.</div>`
+            ? `<div class="bg-white rounded-2xl border border-sand p-10 text-center text-xs text-muted shadow-sm">No bills found for the selected Financial Year, month, or search filter.</div>`
             : sortedGroups.map(([mKey, monthBills]) => {
                 const mSales = monthBills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0);
                 const mGst = monthBills.reduce((s, b) => s + (Number(b.totalGst) || 0), 0);
@@ -2997,18 +3148,27 @@
                   <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
                     <div class="px-4 py-3.5 bg-alabaster border-b border-sand flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <h3 class="font-serif text-base font-bold text-burgundy">${escapeHtml(formatMonthLabel(mKey))}</h3>
+                        <h3 class="font-serif text-base font-bold text-burgundy">${escapeHtml(formatMonthLabel(mKey))} <span class="text-xs font-normal text-muted">• FY ${escapeHtml(getFinancialYearKeyFromDate(mKey + '-01'))}</span></h3>
                         <p class="text-[11px] text-muted mt-0.5">
                           <strong>${monthBills.length}</strong> Bills • Sales: <strong class="text-charcoal">${formatINR(mSales)}</strong> • GST: <strong class="text-amber-800">${formatINR(mGst)}</strong> • Product Profit (Excl. GST): <strong class="text-emerald-700">${formatINR(mNetProfit)}</strong>
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onclick="exportMonthlyBillsCsv('${mKey}')"
-                        class="px-3 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal hover:bg-blush hover:text-burgundy transition self-start sm:self-auto"
-                      >
-                        Download ${escapeHtml(formatMonthLabel(mKey))} Bills (Excel)
-                      </button>
+                      <div class="flex flex-wrap gap-2 self-start sm:self-auto">
+                        <button
+                          type="button"
+                          onclick="downloadBulkCustomerBillsPdf('MONTH', '${mKey}')"
+                          class="px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition"
+                        >
+                          Download All ${escapeHtml(formatMonthLabel(mKey))} PDFs
+                        </button>
+                        <button
+                          type="button"
+                          onclick="exportMonthlyBillsCsv('${mKey}')"
+                          class="px-3 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal hover:bg-blush hover:text-burgundy transition"
+                        >
+                          Excel (.csv)
+                        </button>
+                      </div>
                     </div>
 
                     <div class="overflow-x-auto">
@@ -3039,7 +3199,7 @@
                               <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
                                 <button onclick="sendBillOnWhatsApp('${b.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700">WhatsApp PDF</button>
                                 <button onclick="openInvoiceModal('${b.id}')" class="px-2.5 py-1 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundy-dark">View / PDF</button>
-                                <button onclick="deleteBill('${b.id}')" class="px-2 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
+                                <button onclick="deleteBill('${b.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
                               </td>
                             </tr>
                           `).join('')}
@@ -3239,18 +3399,13 @@
         btn.textContent = 'Generating 4K PDF...';
       }
 
+      const safeFilename = (bill.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
+
       if (typeof html2pdf !== 'undefined') {
         try {
-          const { pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
-          const blobUrl = URL.createObjectURL(pdfBlob);
-          const link = document.createElement('a');
-          link.href = blobUrl;
-          link.download = safeFilename;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-          showToast('Saved 4K PDF: ' + safeFilename);
+          const { pdfBlob } = await generateInvoicePdfFile(bill);
+          triggerBlobDownload(pdfBlob, safeFilename);
+          showToast('Downloaded 4K PDF: ' + safeFilename + '!');
         } catch (err) {
           console.error('PDF download error:', err);
           showToast('Opening Print / Save as PDF dialog...');
@@ -3275,12 +3430,7 @@
       if (!bill) return;
       const htmlDoc = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtml(bill.invoiceNumber) + '</title></head><body style="max-width:780px;margin:20px auto;padding:12px;">' + buildInvoiceDocumentHtml(bill) + '</body></html>';
       const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = bill.invoiceNumber + '.html';
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, bill.invoiceNumber + '.html');
     }
 
     // =========================================================================
@@ -3452,15 +3602,130 @@
     }
 
     // =========================================================================
-    // STORE EXPENSES & OVERHEADS VIEW
+    // STORE EXPENSES & OVERHEADS VIEW (TRAVEL, FOOD, STOCK PURCHASE, SPENDER & 10MB PDF UPLOAD)
     // =========================================================================
     function setExpensesMonthFilter(val) {
       expensesMonthFilter = val;
       renderCurrentView();
     }
 
+    function setExpensesFyFilter(val) {
+      expensesFyFilter = val;
+      if (val !== 'ALL' && expensesMonthFilter !== 'ALL') {
+        if (getFinancialYearKeyFromDate(expensesMonthFilter + '-01') !== val) {
+          expensesMonthFilter = 'ALL';
+        }
+      }
+      renderCurrentView();
+    }
+
+    function handleExpensePdfUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        showToast('Please select a valid PDF file (.pdf).', 'error');
+        event.target.value = '';
+        return;
+      }
+      if (file.size > MAX_EXPENSE_PDF_BYTES) {
+        showToast('PDF file must be under 10 MB.', 'error');
+        event.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        pendingExpensePdf = {
+          name: file.name,
+          dataUrl: e.target.result,
+          sizeKb: Math.max(1, Math.round(file.size / 1024)),
+        };
+        const labelEl = document.getElementById('exp-pdf-filename');
+        const clearBtn = document.getElementById('exp-pdf-clear-btn');
+        if (labelEl) {
+          labelEl.textContent = `${file.name} (${pendingExpensePdf.sizeKb} KB)`;
+          labelEl.className = 'text-xs font-semibold text-emerald-700 truncate';
+        }
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        showToast('Expense bill PDF attached!');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearExpensePdf() {
+      pendingExpensePdf = null;
+      const labelEl = document.getElementById('exp-pdf-filename');
+      const clearBtn = document.getElementById('exp-pdf-clear-btn');
+      if (labelEl) {
+        labelEl.textContent = 'No PDF attached (Optional, max 10 MB)';
+        labelEl.className = 'text-[11px] text-muted truncate';
+      }
+      if (clearBtn) clearBtn.classList.add('hidden');
+    }
+
+    function openExpensePdfModal(expId) {
+      const exp = (state.expenses || []).find(e => e.id === expId);
+      if (!exp || !exp.pdfDataUrl) {
+        showToast('No PDF attached to this expense.', 'error');
+        return;
+      }
+      openModal('Expense Bill PDF — ' + exp.title, `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-alabaster border border-sand text-xs">
+            <div>
+              <p class="font-bold text-charcoal">${escapeHtml(exp.pdfFileName || exp.title + '.pdf')}</p>
+              <p class="text-[11px] text-muted mt-0.5">${escapeHtml(exp.date)} • ${escapeHtml(exp.category)} • Spent by <strong>${escapeHtml(exp.spentBy || 'G E AMRUTHA')}</strong> • ${formatINR(exp.amount)}</p>
+            </div>
+            <button type="button" onclick="downloadExpensePdf('${exp.id}')" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
+              Download PDF
+            </button>
+          </div>
+          <div class="w-full h-[68vh] rounded-xl overflow-hidden border border-sand bg-alabaster">
+            <iframe src="${exp.pdfDataUrl}" class="w-full h-full border-0" title="Expense Bill PDF"></iframe>
+          </div>
+        </div>
+      `, 'max-w-3xl');
+    }
+
+    function downloadExpensePdf(expId) {
+      const exp = (state.expenses || []).find(e => e.id === expId);
+      if (!exp || !exp.pdfDataUrl) return;
+      const filename = exp.pdfFileName || (exp.title.replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf');
+      const blob = dataUrlToBlob(exp.pdfDataUrl);
+      triggerBlobDownload(blob, filename);
+    }
+
+    async function downloadBulkExpensePdfs(scopeType, scopeValue) {
+      const matching = (state.expenses || []).filter(e => {
+        if (!e.pdfDataUrl) return false;
+        if (scopeType === 'MONTH') return getMonthKeyFromDate(e.date) === scopeValue;
+        if (scopeType === 'FY') return getFinancialYearKeyFromDate(e.date) === scopeValue;
+        return true;
+      });
+
+      const label = scopeType === 'MONTH'
+        ? formatMonthLabel(scopeValue)
+        : (scopeType === 'FY' ? 'FY ' + scopeValue : 'All');
+
+      if (matching.length === 0) {
+        showToast(`No uploaded expense bill PDFs found for ${label}.`, 'error');
+        return;
+      }
+
+      showToast(`Downloading ${matching.length} expense bill PDF(s) for ${label}...`);
+      for (let i = 0; i < matching.length; i++) {
+        const exp = matching[i];
+        const baseName = exp.pdfFileName || (exp.title.replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf');
+        const prefix = scopeType === 'FY' ? `FY_${scopeValue}_` : (scopeType === 'MONTH' ? `${scopeValue}_` : '');
+        const blob = dataUrlToBlob(exp.pdfDataUrl);
+        triggerBlobDownload(blob, `${prefix}${exp.date}_${baseName}`);
+        await new Promise(r => setTimeout(r, 260));
+      }
+      showToast(`Downloaded ${matching.length} expense bill PDF(s) for ${label}!`);
+    }
+
     function openExpenseModal() {
       const todayStr = new Date().toISOString().slice(0, 10);
+      pendingExpensePdf = null;
       openModal('Log Store Expense / Overhead', `
         <form onsubmit="saveExpenseForm(event)" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -3474,13 +3739,11 @@
                 ${EXPENSE_CATEGORIES.map(c => `<option value="${c}">${escapeHtml(c)}</option>`).join('')}
               </select>
             </div>
-            <div class="sm:col-span-2">
-              <label class="block text-xs font-semibold text-charcoal mb-1">Description *</label>
-              <input id="exp-title" type="text" required placeholder="e.g., DTDC Courier Charges, Boutique Packaging Boxes, Instagram Boost" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
-            </div>
             <div>
-              <label class="block text-xs font-semibold text-charcoal mb-1">Amount (₹) *</label>
-              <input id="exp-amount" type="number" min="1" step="0.01" required placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+              <label class="block text-xs font-semibold text-charcoal mb-1">Who Spent *</label>
+              <select id="exp-spent-by" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm bg-white font-semibold text-charcoal focus:outline-none focus:border-burgundy">
+                ${EXPENSE_SPENDERS.map(person => `<option value="${person}">${escapeHtml(person)}</option>`).join('')}
+              </select>
             </div>
             <div>
               <label class="block text-xs font-semibold text-charcoal mb-1">Payment Mode</label>
@@ -3491,7 +3754,33 @@
                 <option value="Card">Card</option>
               </select>
             </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-charcoal mb-1">Description *</label>
+              <input id="exp-title" type="text" required placeholder="e.g., Wholesale Stock Purchase, Auto/Cab Travel, Lunch, Packaging Boxes" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-charcoal mb-1">Amount (₹) *</label>
+              <input id="exp-amount" type="number" min="1" step="0.01" required placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm focus:outline-none focus:border-burgundy" />
+            </div>
           </div>
+
+          <!-- PDF Bill Upload Box (Up to 10 MB) -->
+          <div class="p-3.5 rounded-xl bg-alabaster border border-sand flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs font-semibold text-charcoal">Upload Bill PDF (Max 10 MB)</p>
+              <p id="exp-pdf-filename" class="text-[11px] text-muted truncate mt-0.5">No PDF attached (Optional, max 10 MB)</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <label class="cursor-pointer px-3 py-2 rounded-xl bg-white border border-sand text-xs font-semibold text-burgundy hover:bg-blush transition shadow-sm">
+                + Attach PDF
+                <input type="file" accept="application/pdf,.pdf" class="hidden" onchange="handleExpensePdfUpload(event)" />
+              </label>
+              <button type="button" id="exp-pdf-clear-btn" onclick="clearExpensePdf()" class="hidden px-2.5 py-2 rounded-xl text-xs font-medium text-red-700 hover:bg-red-50 transition">
+                Remove
+              </button>
+            </div>
+          </div>
+
           <div class="flex justify-end gap-2.5 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-sand text-xs font-semibold text-charcoal hover:bg-alabaster">Cancel</button>
             <button type="submit" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark shadow-sm">Save Expense</button>
@@ -3506,13 +3795,17 @@
         id: generateId('exp'),
         date: document.getElementById('exp-date').value,
         category: document.getElementById('exp-category').value,
+        spentBy: document.getElementById('exp-spent-by').value,
         title: document.getElementById('exp-title').value.trim(),
         amount: Math.max(0, Number(document.getElementById('exp-amount').value) || 0),
         paymentMode: document.getElementById('exp-mode').value,
+        pdfFileName: pendingExpensePdf ? pendingExpensePdf.name : '',
+        pdfDataUrl: pendingExpensePdf ? pendingExpensePdf.dataUrl : '',
         createdAt: Date.now(),
       };
       if (!Array.isArray(state.expenses)) state.expenses = [];
       state.expenses.unshift(exp);
+      pendingExpensePdf = null;
       await pushExpenseToCloud(exp);
       closeModal();
       renderCurrentView();
@@ -3534,17 +3827,26 @@
 
     function renderExpensesView() {
       const monthKeys = getAvailableMonthKeys();
+      const fyKeys = getAvailableFinancialYears();
+
       const list = (state.expenses || []).filter(e => {
-        return expensesMonthFilter === 'ALL' || getMonthKeyFromDate(e.date) === expensesMonthFilter;
+        const matchMonth = expensesMonthFilter === 'ALL' || getMonthKeyFromDate(e.date) === expensesMonthFilter;
+        const matchFy = expensesFyFilter === 'ALL' || getFinancialYearKeyFromDate(e.date) === expensesFyFilter;
+        return matchMonth && matchFy;
       });
       const totalExp = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+      // Uploaded Expense Bill PDFs matching active filters
+      const uploadedPdfExpenses = list.filter(e => Boolean(e.pdfDataUrl));
+      const activeDownloadMonth = expensesMonthFilter !== 'ALL' ? expensesMonthFilter : getCurrentMonthKey();
+      const activeDownloadFy = expensesFyFilter !== 'ALL' ? expensesFyFilter : getFinancialYearKeyFromDate(new Date());
 
       return `
         <div class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">Store Expenses &amp; Overheads</h2>
-              <p class="text-xs text-muted mt-0.5">Track packaging, courier, tailoring, rent, and ads to calculate True Take-Home Profit on your Dashboard.</p>
+              <p class="text-xs text-muted mt-0.5">Track Travel, Food, Stock Purchase, packaging &amp; overheads spent by G E Amrutha or Anusha with bill PDF uploads.</p>
             </div>
             <button onclick="openExpenseModal()" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm self-start sm:self-auto">
               + Log Expense
@@ -3552,15 +3854,27 @@
           </div>
 
           <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="sm:w-56">
-              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Month</label>
-              <select
-                onchange="setExpensesMonthFilter(this.value)"
-                class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal"
-              >
-                <option value="ALL" ${expensesMonthFilter === 'ALL' ? 'selected' : ''}>All Months</option>
-                ${monthKeys.map(mk => `<option value="${mk}" ${expensesMonthFilter === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))}</option>`).join('')}
-              </select>
+            <div class="flex flex-wrap gap-3">
+              <div class="sm:w-52">
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Financial Year</label>
+                <select
+                  onchange="setExpensesFyFilter(this.value)"
+                  class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal"
+                >
+                  <option value="ALL" ${expensesFyFilter === 'ALL' ? 'selected' : ''}>All Financial Years</option>
+                  ${fyKeys.map(fy => `<option value="${fy}" ${expensesFyFilter === fy ? 'selected' : ''}>${escapeHtml(formatFinancialYearLabel(fy))}</option>`).join('')}
+                </select>
+              </div>
+              <div class="sm:w-52">
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Month</label>
+                <select
+                  onchange="setExpensesMonthFilter(this.value)"
+                  class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal"
+                >
+                  <option value="ALL" ${expensesMonthFilter === 'ALL' ? 'selected' : ''}>All Months</option>
+                  ${monthKeys.map(mk => `<option value="${mk}" ${expensesMonthFilter === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))}</option>`).join('')}
+                </select>
+              </div>
             </div>
             <div class="text-right">
               <p class="text-xs text-muted">Total Expenses (${escapeHtml(formatMonthLabel(expensesMonthFilter))})</p>
@@ -3568,6 +3882,7 @@
             </div>
           </div>
 
+          <!-- Expenses Table -->
           <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
             ${list.length === 0
               ? `<div class="p-10 text-center text-xs text-muted">No expenses logged for this period.</div>`
@@ -3577,8 +3892,9 @@
                       <tr class="bg-alabaster border-b border-sand text-[11px] uppercase tracking-wider text-muted">
                         <th class="px-4 py-3 font-semibold">Date</th>
                         <th class="px-4 py-3 font-semibold">Category</th>
+                        <th class="px-4 py-3 font-semibold">Who Spent</th>
                         <th class="px-4 py-3 font-semibold">Description</th>
-                        <th class="px-4 py-3 font-semibold">Mode</th>
+                        <th class="px-4 py-3 font-semibold">Bill PDF</th>
                         <th class="px-4 py-3 font-semibold text-right">Amount</th>
                         <th class="px-4 py-3 font-semibold text-right">Action</th>
                       </tr>
@@ -3586,10 +3902,16 @@
                     <tbody class="divide-y divide-sand/70">
                       ${list.map(e => `
                         <tr class="hover:bg-alabaster/60">
-                          <td class="px-4 py-3 text-muted">${escapeHtml(e.date)}</td>
+                          <td class="px-4 py-3 text-muted whitespace-nowrap">${escapeHtml(e.date)}</td>
                           <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-lg bg-alabaster border border-sand font-medium">${escapeHtml(e.category)}</span></td>
-                          <td class="px-4 py-3 font-semibold text-charcoal">${escapeHtml(e.title)}</td>
-                          <td class="px-4 py-3 text-muted">${escapeHtml(e.paymentMode)}</td>
+                          <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-lg bg-blush text-burgundy font-bold text-[11px]">${escapeHtml(e.spentBy || 'G E AMRUTHA')}</span></td>
+                          <td class="px-4 py-3 font-semibold text-charcoal">${escapeHtml(e.title)} <span class="block text-[10px] font-normal text-muted">${escapeHtml(e.paymentMode)}</span></td>
+                          <td class="px-4 py-3">
+                            ${e.pdfDataUrl
+                              ? `<button onclick="openExpensePdfModal('${e.id}')" class="px-2.5 py-1 rounded-lg bg-burgundy/10 text-burgundy font-semibold hover:bg-burgundy hover:text-white transition">View PDF</button>`
+                              : `<span class="text-[11px] text-muted">—</span>`
+                            }
+                          </td>
                           <td class="px-4 py-3 text-right font-bold text-rose-700">${formatINR(e.amount)}</td>
                           <td class="px-4 py-3 text-right">
                             <button onclick="deleteExpense('${e.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
@@ -3598,6 +3920,54 @@
                       `).join('')}
                     </tbody>
                   </table>
+                </div>`
+            }
+          </div>
+
+          <!-- Uploaded Bill PDFs List Below Expenses & Overheads Table + Month/FY Bulk Download -->
+          <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-3.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-sand pb-3">
+              <div>
+                <h3 class="font-serif text-lg font-bold text-charcoal">Uploaded Expense Bill PDFs (${uploadedPdfExpenses.length})</h3>
+                <p class="text-[11px] text-muted">All PDF receipts uploaded under Expenses &amp; Overheads — download individually, month-wise, or financial year-wise.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onclick="downloadBulkExpensePdfs('MONTH', '${activeDownloadMonth}')"
+                  class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm"
+                >
+                  Download ${escapeHtml(formatMonthLabel(activeDownloadMonth))} PDFs
+                </button>
+                <button
+                  type="button"
+                  onclick="downloadBulkExpensePdfs('FY', '${activeDownloadFy}')"
+                  class="px-3.5 py-1.5 rounded-xl bg-charcoal text-white text-xs font-semibold hover:bg-black transition shadow-sm"
+                >
+                  Download FY ${escapeHtml(activeDownloadFy)} PDFs
+                </button>
+              </div>
+            </div>
+
+            ${uploadedPdfExpenses.length === 0
+              ? `<div class="p-6 text-center rounded-xl bg-alabaster text-xs text-muted">No bill PDFs uploaded for the selected period. Click "+ Log Expense" and attach a PDF (up to 10 MB) to see it listed here.</div>`
+              : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  ${uploadedPdfExpenses.map(e => `
+                    <div class="p-3.5 rounded-xl bg-alabaster border border-sand flex flex-col justify-between gap-2.5">
+                      <div class="flex items-start gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-lg bg-burgundy text-white flex items-center justify-center text-[10px] font-bold shrink-0">PDF</div>
+                        <div class="min-w-0">
+                          <p class="text-xs font-bold text-charcoal truncate" title="${escapeHtml(e.pdfFileName || e.title)}">${escapeHtml(e.pdfFileName || e.title + '.pdf')}</p>
+                          <p class="text-[11px] text-muted truncate">${escapeHtml(e.title)} (${escapeHtml(e.category)})</p>
+                          <p class="text-[10px] text-burgundy font-semibold mt-0.5">${escapeHtml(e.date)} • ${escapeHtml(e.spentBy || 'G E AMRUTHA')} • ${formatINR(e.amount)}</p>
+                        </div>
+                      </div>
+                      <div class="flex items-center justify-end gap-1.5 pt-2 border-t border-sand/60">
+                        <button onclick="openExpensePdfModal('${e.id}')" class="px-3 py-1 rounded-lg bg-white border border-sand text-xs font-semibold text-charcoal hover:bg-blush">View</button>
+                        <button onclick="downloadExpensePdf('${e.id}')" class="px-3 py-1 rounded-lg bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark">Download</button>
+                      </div>
+                    </div>
+                  `).join('')}
                 </div>`
             }
           </div>
@@ -3634,12 +4004,12 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-serif text-lg font-bold text-charcoal">Multi-Device Live Sync</h3>
               <div class="flex items-center gap-2">
-                <button type="button" onclick="refreshCloudSyncNow()" class="px-3 py-1 rounded-full text-xs font-semibold bg-alabaster border border-sand text-burgundy hover:bg-blush transition">
-                  Refresh Cloud Data
-                </button>
                 <span class="px-3 py-1 rounded-full text-xs font-semibold ${cloudConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">
                   ${cloudConnected ? 'Connected • Real-Time Sync Active' : 'Offline Cache Mode'}
                 </span>
+                <button type="button" onclick="refreshCloudSyncNow()" class="px-3 py-1 rounded-full border border-sand bg-alabaster text-xs font-semibold text-burgundy hover:bg-blush transition">
+                  Refresh Sync
+                </button>
               </div>
             </div>
             <p class="text-xs text-muted">Enter the exact same <strong>Store Sync Code</strong> on your laptop and mobile so stock, photos, expenses, and bills update automatically.</p>
@@ -3691,7 +4061,7 @@
                 <input type="file" accept=".json" class="hidden" onchange="importBackupJson(event)" />
               </label>
               <button type="button" onclick="restoreDemoData()" class="px-4 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-burgundy hover:bg-blush">Load Sample Items</button>
-              <button type="button" onclick="startFreshData()" class="px-4 py-2 rounded-xl border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100">Clear All Data / Start Fresh</button>
+              <button type="button" onclick="startFreshData()" class="px-4 py-2 rounded-xl border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100">Clear All Data</button>
             </div>
           </div>
 
@@ -4248,8 +4618,11 @@
       resetInventoryFilters,
       setBillsSearch,
       setBillsMonthFilter,
+      setBillsFyFilter,
+      downloadBulkCustomerBillsPdf,
       setCustomersSearch,
       setExpensesMonthFilter,
+      setExpensesFyFilter,
       setExportSelectedMonth,
       addToCart,
       updateCartQty,
@@ -4276,6 +4649,11 @@
       downloadInvoiceHtml,
       openCustomerHistoryModal,
       openExpenseModal,
+      handleExpensePdfUpload,
+      clearExpensePdf,
+      openExpensePdfModal,
+      downloadExpensePdf,
+      downloadBulkExpensePdfs,
       saveExpenseForm,
       deleteExpense,
       saveSettingsForm,
