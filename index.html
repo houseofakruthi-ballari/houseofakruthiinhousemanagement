@@ -2867,6 +2867,24 @@
         try {
           const { pdfFile, pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
 
+          // If a customer phone number is provided, download the 4K PDF and open that exact contact's WhatsApp chat directly
+          if (phoneParam) {
+            const blobUrl = URL.createObjectURL(pdfBlob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = safeFilename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+
+            const encodedNote = encodeURIComponent(shortNote);
+            window.open(`https://wa.me/${phoneParam}?text=${encodedNote}`, '_blank', 'noopener');
+            showToast('4K PDF saved (' + safeFilename + '). Opening ' + (bill.customerName || bill.customerPhone) + ' in WhatsApp!');
+            return;
+          }
+
+          // If no customer mobile number was entered, use native share sheet on mobile
           if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
             await navigator.share({
               files: [pdfFile],
@@ -2887,11 +2905,8 @@
           setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
 
           const encodedNote = encodeURIComponent(shortNote);
-          const waUrl = phoneParam
-            ? `https://wa.me/${phoneParam}?text=${encodedNote}`
-            : `https://wa.me/?text=${encodedNote}`;
-          window.open(waUrl, '_blank', 'noopener');
-          showToast('4K PDF downloaded (' + safeFilename + '). Attach it in the opened WhatsApp chat!');
+          window.open(`https://wa.me/?text=${encodedNote}`, '_blank', 'noopener');
+          showToast('4K PDF downloaded (' + safeFilename + '). Attach it in WhatsApp!');
           return;
         } catch (err) {
           if (err && err.name === 'AbortError') return;
