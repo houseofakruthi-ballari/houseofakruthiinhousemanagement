@@ -50,13 +50,11 @@
       color: #2A2422;
     }
 
-    /* Subtle custom scrollbars */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: #FFF5F7; }
     ::-webkit-scrollbar-thumb { background: #E5BFC9; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #B08A48; }
 
-    /* Dedicated top-level print stage */
     #print-stage {
       display: none;
     }
@@ -127,7 +125,7 @@
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span class="w-2 h-2 rounded-full bg-gold inline-block"></span>
-                <span class="text-[9px] font-semibold tracking-[0.18em] uppercase text-gold">Internal Reference</span>
+                <span class="text-[9px] font-semibold tracking-[0.18em] uppercase text-gold">Owner Admin Portal</span>
               </div>
               <h1 class="font-serif text-lg font-bold text-burgundy mt-0.5 leading-tight store-name-display">House of Akruthi</h1>
             </div>
@@ -169,6 +167,14 @@
             <span>Bill History</span>
           </span>
           <span id="nav-bills-count" class="text-xs text-muted font-medium">0</span>
+        </button>
+
+        <button onclick="switchView('online-orders')" data-nav="online-orders" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+            <span>Online Orders</span>
+          </span>
+          <span id="nav-online-orders-badge" class="hidden px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-100 text-emerald-800">0</span>
         </button>
 
         <button onclick="switchView('customers')" data-nav="customers" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
@@ -253,7 +259,7 @@
   <!-- Toast Notification -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Store PIN & Face ID Lock Screen -->
+  <!-- Owner PIN & Face ID Lock Screen -->
   <div id="pin-lock-screen" class="fixed inset-0 z-[80] bg-alabaster/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl border border-sand shadow-2xl w-full max-w-sm p-6 sm:p-7 text-center">
       <div class="flex justify-center mb-3">
@@ -265,7 +271,7 @@
         <span id="lock-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
         <span id="lock-sync-label">Connecting Sync...</span>
       </div>
-      <p class="text-xs text-muted mt-3">Use <strong>Face ID</strong> or your <strong>Store PIN</strong> to access inventory &amp; billing.</p>
+      <p class="text-xs text-muted mt-3">Owner Access Only — Use <strong>Face ID</strong> or your <strong>Store PIN</strong>.</p>
 
       <!-- Face ID / Biometric Quick Unlock Button -->
       <div id="faceid-unlock-box" class="mt-3.5 hidden">
@@ -343,9 +349,6 @@
       appId: "1:111402564622:web:f9eda2756d3e9e96d2d05f",
     };
 
-    // =========================================================================
-    // CONSTANTS & OFFICIAL HOUSE OF AKRUTHI DEFAULTS
-    // =========================================================================
     const LOCAL_CACHE_KEY = 'house_of_akruthi_cloud_cache_v3';
     const LEGACY_CACHE_KEYS = ['house_of_akruthi_cloud_cache_v2', 'house_of_akruthi_cloud_cache_v1'];
     const SYNC_CODE_STORAGE_KEY = 'house_of_akruthi_sync_code_v1';
@@ -367,7 +370,7 @@
       'Staff & Miscellaneous',
     ];
     const MAX_EXPENSE_PDF_BYTES = 10 * 1024 * 1024; // 10 MB limit
-    // Standard Indian GST HSN Codes by Category
+
     const DEFAULT_CATEGORY_HSN = {
       'Kurtas': '6206',
       'Kurta Sets': '6204',
@@ -384,12 +387,14 @@
       phone: '9900812896 / 7349188521',
       email: 'houseofakruthi@gmail.com',
       instagram: '@houseofakruthi.official',
+      upiId: '7349138852-2@ybl',
+      merchantCategoryCode: '5691',
       bankName: 'HDFC Bank, Gandhi Nagar, Ballari',
       bankAccount: '50200121284499',
       bankIfsc: 'HDFC0005369',
       invoicePrefix: 'HOA',
       nextInvoiceNumber: 1004,
-      invoiceFooter: 'Thank you for shopping at House of Akruthi! Goods once sold will not be taken back or exchanged after 7 days.',
+      invoiceFooter: 'Thank you for shopping at House of Akruthi! Exchanges are accepted within 7 days of purchase, subject to stock availability and presentation of the original bill.',
       storePin: '2026',
       storeSyncCode: 'HOA-BALLARI-01',
       enable2026GstSlabRule: true,
@@ -404,10 +409,9 @@
     let billingColorFilter = 'All';
     let billingInStockOnly = false;
     let removeGstOnBill = false;
-    let billDiscountType = 'flat'; // 'flat' | 'percent'
+    let billDiscountType = 'flat';
     let billDiscountInputVal = 0;
 
-    // Inventory Filters (Type, Size, Colour, Search)
     let invSearch = '';
     let invCategory = 'All';
     let invSizeFilter = 'All';
@@ -416,6 +420,10 @@
     let billsSearch = '';
     let billsMonthFilter = 'ALL';
     let billsFyFilter = 'ALL';
+
+    let onlineOrdersSearch = '';
+    let onlineOrdersStatusFilter = 'ALL';
+
     let customersSearch = '';
     let expensesMonthFilter = getCurrentMonthKey();
     let expensesFyFilter = 'ALL';
@@ -424,7 +432,6 @@
     let pendingItemImage = null;
     let pendingExpensePdf = null;
 
-    // Cloud Sync & Lock State
     let isUnlocked = false;
     let storeSyncCode = localStorage.getItem(SYNC_CODE_STORAGE_KEY) || OFFICIAL_DEFAULTS.storeSyncCode;
     let db = null;
@@ -434,10 +441,11 @@
     let unsubSettings = null;
     let unsubInventory = null;
     let unsubBills = null;
+    let unsubOnlineOrders = null;
     let unsubExpenses = null;
 
     // =========================================================================
-    // UTILITY FUNCTIONS, MIGRATION & MONTHLY HELPERS
+    // UTILITY FUNCTIONS & HELPERS
     // =========================================================================
     function escapeHtml(str) {
       if (str === null || str === undefined) return '';
@@ -497,29 +505,22 @@
     function getAvailableMonthKeys() {
       const keys = new Set([getCurrentMonthKey()]);
       if (state && Array.isArray(state.bills)) {
-        state.bills.forEach(b => {
-          if (b.createdAt) keys.add(getMonthKeyFromDate(b.createdAt));
-        });
+        state.bills.forEach(b => { if (b.createdAt) keys.add(getMonthKeyFromDate(b.createdAt)); });
       }
       if (state && Array.isArray(state.inventory)) {
-        state.inventory.forEach(i => {
-          if (i.createdAt) keys.add(getMonthKeyFromDate(i.createdAt));
-        });
+        state.inventory.forEach(i => { if (i.createdAt) keys.add(getMonthKeyFromDate(i.createdAt)); });
       }
       if (state && Array.isArray(state.expenses)) {
-        state.expenses.forEach(e => {
-          if (e.date) keys.add(getMonthKeyFromDate(e.date));
-        });
+        state.expenses.forEach(e => { if (e.date) keys.add(getMonthKeyFromDate(e.date)); });
       }
       return Array.from(keys).sort((a, b) => b.localeCompare(a));
     }
 
-    // Indian Financial Year Helper (Apr 1 to Mar 31, e.g., "2026-27")
     function getFinancialYearKeyFromDate(dateVal) {
       const d = dateVal ? new Date(dateVal) : new Date();
       const valid = isNaN(d.getTime()) ? new Date() : d;
       const year = valid.getFullYear();
-      const month = valid.getMonth(); // 0 = Jan, 3 = Apr
+      const month = valid.getMonth();
       const startYear = month >= 3 ? year : year - 1;
       const endShort = String(startYear + 1).slice(-2);
       return `${startYear}-${endShort}`;
@@ -533,14 +534,10 @@
     function getAvailableFinancialYears() {
       const fys = new Set([getFinancialYearKeyFromDate(new Date())]);
       if (state && Array.isArray(state.bills)) {
-        state.bills.forEach(b => {
-          if (b.createdAt) fys.add(getFinancialYearKeyFromDate(b.createdAt));
-        });
+        state.bills.forEach(b => { if (b.createdAt) fys.add(getFinancialYearKeyFromDate(b.createdAt)); });
       }
       if (state && Array.isArray(state.expenses)) {
-        state.expenses.forEach(e => {
-          if (e.date) fys.add(getFinancialYearKeyFromDate(e.date));
-        });
+        state.expenses.forEach(e => { if (e.date) fys.add(getFinancialYearKeyFromDate(e.date)); });
       }
       return Array.from(fys).sort((a, b) => b.localeCompare(a));
     }
@@ -591,10 +588,6 @@
       return { size, color, displayVariant };
     }
 
-    /**
-     * Category / Heading Low Stock Alert:
-     * Alerts ONLY when total units under a particular Category Heading fall strictly below 10 (< 10).
-     */
     function getLowStockHeadingsBelowTen() {
       if (!state || !Array.isArray(state.inventory)) return [];
       const totalsByHeading = new Map();
@@ -619,10 +612,6 @@
       return alerts.sort((a, b) => a.totalUnits - b.totalUnits);
     }
 
-    /**
-     * 2026 Indian Apparel GST Slab Auto-Rule:
-     * Apparel priced <= Rs 2,500 attracts 5% GST; > Rs 2,500 attracts 18% GST.
-     */
     function getDefaultGstForCategory(category, sellingPrice = 0) {
       const normCat = normalizeCategoryName(category);
       if (normCat === 'Hair Clutches') return 12;
@@ -662,6 +651,8 @@
         phone: OFFICIAL_DEFAULTS.phone,
         email: OFFICIAL_DEFAULTS.email,
         instagram: OFFICIAL_DEFAULTS.instagram,
+        upiId: OFFICIAL_DEFAULTS.upiId,
+        merchantCategoryCode: OFFICIAL_DEFAULTS.merchantCategoryCode,
         bankName: OFFICIAL_DEFAULTS.bankName,
         bankAccount: OFFICIAL_DEFAULTS.bankAccount,
         bankIfsc: OFFICIAL_DEFAULTS.bankIfsc,
@@ -680,6 +671,7 @@
         settings: createDefaultSettings(),
         inventory: [],
         bills: [],
+        onlineOrders: [],
         expenses: [],
       };
     }
@@ -780,6 +772,7 @@
           },
         ],
         bills: [],
+        onlineOrders: [],
         expenses: [],
       };
     }
@@ -824,6 +817,7 @@
         settings: migratedSettings,
         inventory: migratedInventory,
         bills: migratedBills,
+        onlineOrders: Array.isArray(rawState.onlineOrders) ? rawState.onlineOrders : [],
         expenses: Array.isArray(rawState.expenses) ? rawState.expenses : [],
       };
     }
@@ -834,9 +828,7 @@
           syncCode: storeSyncCode,
           state: state,
         }));
-      } catch (e) {
-        // Ignore storage quota warnings
-      }
+      } catch (e) {}
     }
 
     function loadLocalCache() {
@@ -849,9 +841,7 @@
           if (parsed && parsed.state && (Array.isArray(parsed.state.inventory) || Array.isArray(parsed.state.bills))) {
             return migrateStateRecords(parsed.state);
           }
-        } catch (e) {
-          // Continue checking next key
-        }
+        } catch (e) {}
       }
       return null;
     }
@@ -863,13 +853,9 @@
       const lockDot = document.getElementById('lock-sync-dot');
       const lockLabel = document.getElementById('lock-sync-label');
 
-      if (dot) {
-        dot.className = 'w-2 h-2 rounded-full shrink-0 ' + (connected ? 'bg-emerald-500' : 'bg-amber-400');
-      }
+      if (dot) dot.className = 'w-2 h-2 rounded-full shrink-0 ' + (connected ? 'bg-emerald-500' : 'bg-amber-400');
       if (text) text.textContent = label;
-      if (lockDot) {
-        lockDot.className = 'w-1.5 h-1.5 rounded-full ' + (connected ? 'bg-emerald-500' : 'bg-amber-400');
-      }
+      if (lockDot) lockDot.className = 'w-1.5 h-1.5 rounded-full ' + (connected ? 'bg-emerald-500' : 'bg-amber-400');
       if (lockLabel) lockLabel.textContent = label;
     }
 
@@ -906,9 +892,7 @@
     function bufferToBase64Url(buffer) {
       const bytes = new Uint8Array(buffer);
       let binary = '';
-      for (let i = 0; i < bytes.byteLength; i++) {
-        binary += String.fromCharCode(bytes[i]);
-      }
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
       return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
@@ -917,9 +901,7 @@
       const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
       const binary = atob(padded);
       const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-      }
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       return bytes.buffer;
     }
 
@@ -927,11 +909,8 @@
       const box = document.getElementById('faceid-unlock-box');
       if (!box) return;
       const hasCred = Boolean(getRegisteredBiometricId());
-      if (isBiometricSupported() && hasCred) {
-        box.classList.remove('hidden');
-      } else {
-        box.classList.add('hidden');
-      }
+      if (isBiometricSupported() && hasCred) box.classList.remove('hidden');
+      else box.classList.add('hidden');
     }
 
     async function registerFaceIdOnDevice() {
@@ -939,43 +918,27 @@
         showToast('Face ID / Biometrics requires HTTPS or a supported mobile/laptop browser.', 'error');
         return;
       }
-
       try {
         const challenge = new Uint8Array(32);
         crypto.getRandomValues(challenge);
         const userId = new TextEncoder().encode('hoa-owner-' + storeSyncCode);
-
         const credential = await navigator.credentials.create({
           publicKey: {
             challenge,
             rp: { name: 'House of Akruthi' },
-            user: {
-              id: userId,
-              name: 'owner@houseofakruthi',
-              displayName: 'House of Akruthi Owner',
-            },
-            pubKeyCredParams: [
-              { type: 'public-key', alg: -7 },
-              { type: 'public-key', alg: -257 },
-            ],
-            authenticatorSelection: {
-              authenticatorAttachment: 'platform',
-              userVerification: 'required',
-              residentKey: 'preferred',
-            },
+            user: { id: userId, name: 'owner@houseofakruthi', displayName: 'House of Akruthi Owner' },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
             timeout: 60000,
           },
         });
-
         if (credential && credential.rawId) {
-          const credIdB64 = bufferToBase64Url(credential.rawId);
-          localStorage.setItem(BIOMETRIC_CRED_STORAGE_KEY, credIdB64);
+          localStorage.setItem(BIOMETRIC_CRED_STORAGE_KEY, bufferToBase64Url(credential.rawId));
           refreshFaceIdLockUI();
           if (currentView === 'settings') renderCurrentView();
           showToast('Face ID / Biometric unlock enabled on this device!');
         }
       } catch (err) {
-        console.error('Face ID registration error:', err);
         showToast('Face ID setup was cancelled or not available on this device.', 'error');
       }
     }
@@ -994,31 +957,20 @@
         if (errEl) errEl.textContent = 'Face ID is not registered on this device yet. Unlock with PIN and enable it in Settings.';
         return;
       }
-
       try {
         if (errEl) errEl.textContent = '';
         const challenge = new Uint8Array(32);
         crypto.getRandomValues(challenge);
-
         const assertion = await navigator.credentials.get({
           publicKey: {
             challenge,
-            allowCredentials: [
-              {
-                id: base64UrlToBuffer(credIdB64),
-                type: 'public-key',
-              },
-            ],
+            allowCredentials: [{ id: base64UrlToBuffer(credIdB64), type: 'public-key' }],
             userVerification: 'required',
             timeout: 60000,
           },
         });
-
-        if (assertion) {
-          completeUnlockSuccess('Unlocked with Face ID!');
-        }
+        if (assertion) completeUnlockSuccess('Unlocked with Face ID!');
       } catch (err) {
-        console.error('Face ID unlock failed:', err);
         if (errEl) errEl.textContent = 'Face ID verification did not complete. You can retry or enter your PIN.';
       }
     }
@@ -1032,12 +984,10 @@
         setCloudStatus(false, 'Local Device Only');
         return;
       }
-
       try {
         const app = initializeApp(cfgInfo.config);
         auth = getAuth(app);
         db = getFirestore(app);
-
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           try {
             const cred = await signInWithCustomToken(auth, __initial_auth_token);
@@ -1050,17 +1000,14 @@
           const cred = await signInAnonymously(auth);
           currentUser = cred.user;
         }
-
         attachStoreListeners(storeSyncCode);
       } catch (err) {
-        console.error('Cloud sync init failed:', err);
         setCloudStatus(false, 'Offline Cache Mode');
       }
     }
 
     function getStorePaths(code) {
       const safeCode = (code || OFFICIAL_DEFAULTS.storeSyncCode).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
-      const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
       return {
         safeCode,
         settingsDoc: doc(db, 'hoa_stores', safeCode),
@@ -1068,42 +1015,30 @@
         inventoryDoc: (id) => doc(db, 'hoa_stores', safeCode, 'inventory', id),
         billsCol: collection(db, 'hoa_stores', safeCode, 'bills'),
         billsDoc: (id) => doc(db, 'hoa_stores', safeCode, 'bills', id),
+        onlineOrdersCol: collection(db, 'hoa_stores', safeCode, 'online_orders'),
+        onlineOrdersDoc: (id) => doc(db, 'hoa_stores', safeCode, 'online_orders', id),
         expensesCol: collection(db, 'hoa_stores', safeCode, 'expenses'),
         expensesDoc: (id) => doc(db, 'hoa_stores', safeCode, 'expenses', id),
-        // Legacy artifact path fallback so older preview records also load
-        legacySettingsDoc: doc(db, 'artifacts', appId, 'public', 'data', 'hoa_settings', safeCode),
-        legacyInventoryCol: collection(db, 'artifacts', appId, 'public', 'data', 'hoa_inventory_' + safeCode),
-        legacyBillsCol: collection(db, 'artifacts', appId, 'public', 'data', 'hoa_bills_' + safeCode),
       };
     }
 
-    let unsubLegacyInv = null;
-    let unsubLegacyBills = null;
-    let primaryInvMap = new Map();
-    let legacyInvMap = new Map();
-    let primaryBillsMap = new Map();
-    let legacyBillsMap = new Map();
+    async function flushLocalQueuedOnlineOrders(paths) {
+      try {
+        const raw = localStorage.getItem('hoa_pending_online_orders');
+        if (!raw) return;
+        const queued = JSON.parse(raw);
+        if (!Array.isArray(queued) || queued.length === 0) return;
 
-    function mergeAndApplyInventory() {
-      const merged = new Map([...legacyInvMap, ...primaryInvMap]);
-      if (merged.size === 0 && state.inventory.length > 0 && !cloudConnected) return;
-      const items = Array.from(merged.values());
-      items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      state.inventory = items;
-      saveLocalCache();
-      updateSidebarBadges();
-      renderCurrentView();
-    }
-
-    function mergeAndApplyBills() {
-      const merged = new Map([...legacyBillsMap, ...primaryBillsMap]);
-      if (merged.size === 0 && state.bills.length > 0 && !cloudConnected) return;
-      const billsList = Array.from(merged.values());
-      billsList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      state.bills = billsList;
-      saveLocalCache();
-      updateSidebarBadges();
-      renderCurrentView();
+        for (const ord of queued) {
+          if (!state.onlineOrders.some(o => o.id === ord.id)) {
+            state.onlineOrders.unshift(ord);
+          }
+          if (db && currentUser) {
+            await setDoc(paths.onlineOrdersDoc(ord.id), ord, { merge: true });
+          }
+        }
+        localStorage.removeItem('hoa_pending_online_orders');
+      } catch (e) {}
     }
 
     function attachStoreListeners(code) {
@@ -1111,19 +1046,15 @@
       if (unsubSettings) unsubSettings();
       if (unsubInventory) unsubInventory();
       if (unsubBills) unsubBills();
+      if (unsubOnlineOrders) unsubOnlineOrders();
       if (unsubExpenses) unsubExpenses();
-      if (unsubLegacyInv) unsubLegacyInv();
-      if (unsubLegacyBills) unsubLegacyBills();
-
-      primaryInvMap = new Map();
-      legacyInvMap = new Map();
-      primaryBillsMap = new Map();
-      legacyBillsMap = new Map();
 
       const paths = getStorePaths(code);
       storeSyncCode = paths.safeCode;
       localStorage.setItem(SYNC_CODE_STORAGE_KEY, storeSyncCode);
       setCloudStatus(true, 'Live Sync (' + storeSyncCode + ')');
+
+      flushLocalQueuedOnlineOrders(paths);
 
       unsubSettings = onSnapshot(paths.settingsDoc, (snap) => {
         if (snap.exists()) {
@@ -1143,18 +1074,15 @@
         } else {
           pushSettingsToCloud();
         }
-      }, (err) => {
-        console.error('Settings sync error:', err);
-        setCloudStatus(false, 'Sync Reconnecting...');
-      });
+      }, () => setCloudStatus(false, 'Sync Reconnecting...'));
 
       unsubInventory = onSnapshot(paths.inventoryCol, (snap) => {
-        const nextMap = new Map();
+        const items = [];
         snap.forEach((d) => {
           const data = d.data();
           const normCat = normalizeCategoryName(data.category);
           const sc = getItemSizeAndColor(data);
-          nextMap.set(d.id, {
+          items.push({
             id: d.id,
             ...data,
             category: normCat,
@@ -1163,151 +1091,103 @@
             variant: sc.displayVariant,
           });
         });
-        primaryInvMap = nextMap;
-        mergeAndApplyInventory();
-      }, (err) => {
-        console.error('Inventory sync error:', err);
+        items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        state.inventory = items;
+        saveLocalCache();
+        updateSidebarBadges();
+        renderCurrentView();
       });
-
-      unsubLegacyInv = onSnapshot(paths.legacyInventoryCol, (snap) => {
-        const nextMap = new Map();
-        snap.forEach((d) => {
-          const data = d.data();
-          const normCat = normalizeCategoryName(data.category);
-          const sc = getItemSizeAndColor(data);
-          nextMap.set(d.id, {
-            id: d.id,
-            ...data,
-            category: normCat,
-            size: sc.size,
-            color: sc.color,
-            variant: sc.displayVariant,
-          });
-        });
-        legacyInvMap = nextMap;
-        mergeAndApplyInventory();
-      }, () => {});
 
       unsubBills = onSnapshot(paths.billsCol, (snap) => {
-        const nextMap = new Map();
-        snap.forEach((d) => {
-          nextMap.set(d.id, { id: d.id, ...d.data() });
-        });
-        primaryBillsMap = nextMap;
-        mergeAndApplyBills();
-      }, (err) => {
-        console.error('Bills sync error:', err);
+        const billsList = [];
+        snap.forEach((d) => billsList.push({ id: d.id, ...d.data() }));
+        billsList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        state.bills = billsList;
+        saveLocalCache();
+        updateSidebarBadges();
+        renderCurrentView();
       });
 
-      unsubLegacyBills = onSnapshot(paths.legacyBillsCol, (snap) => {
-        const nextMap = new Map();
-        snap.forEach((d) => {
-          nextMap.set(d.id, { id: d.id, ...d.data() });
-        });
-        legacyBillsMap = nextMap;
-        mergeAndApplyBills();
-      }, () => {});
+      unsubOnlineOrders = onSnapshot(paths.onlineOrdersCol, (snap) => {
+        const ordersList = [];
+        snap.forEach((d) => ordersList.push({ id: d.id, ...d.data() }));
+        ordersList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        state.onlineOrders = ordersList;
+        saveLocalCache();
+        updateSidebarBadges();
+        if (currentView === 'online-orders' || currentView === 'dashboard') {
+          renderCurrentView();
+        }
+      });
 
       unsubExpenses = onSnapshot(paths.expensesCol, (snap) => {
         const expList = [];
-        snap.forEach((d) => {
-          expList.push({ id: d.id, ...d.data() });
-        });
+        snap.forEach((d) => expList.push({ id: d.id, ...d.data() }));
         expList.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
         state.expenses = expList;
         saveLocalCache();
-        if (currentView === 'dashboard' || currentView === 'expenses') {
-          renderCurrentView();
-        }
-      }, (err) => {
-        console.error('Expenses sync error:', err);
+        if (currentView === 'dashboard' || currentView === 'expenses') renderCurrentView();
       });
     }
 
     function refreshCloudSyncNow() {
-      if (!db || !currentUser) {
-        initCloudSync();
-      } else {
-        attachStoreListeners(storeSyncCode);
-      }
+      if (!db || !currentUser) initCloudSync();
+      else attachStoreListeners(storeSyncCode);
       showToast('Re-synced with live cloud (' + storeSyncCode + ')!');
     }
 
     async function pushSettingsToCloud() {
       saveLocalCache();
       if (!db || !currentUser) return;
-      try {
-        const paths = getStorePaths(storeSyncCode);
-        await setDoc(paths.settingsDoc, state.settings, { merge: true });
-      } catch (e) {
-        console.error('Failed to push settings:', e);
-      }
+      try { await setDoc(getStorePaths(storeSyncCode).settingsDoc, state.settings, { merge: true }); } catch (e) {}
     }
 
     async function pushInventoryItemToCloud(item) {
       saveLocalCache();
       if (!db || !currentUser) return;
-      try {
-        const paths = getStorePaths(storeSyncCode);
-        await setDoc(paths.inventoryDoc(item.id), item);
-      } catch (e) {
-        console.error('Failed to push item:', e);
-      }
+      try { await setDoc(getStorePaths(storeSyncCode).inventoryDoc(item.id), item); } catch (e) {}
     }
 
     async function removeInventoryItemFromCloud(itemId) {
       saveLocalCache();
       if (!db || !currentUser) return;
-      try {
-        const paths = getStorePaths(storeSyncCode);
-        await deleteDoc(paths.inventoryDoc(itemId));
-      } catch (e) {
-        console.error('Failed to delete item:', e);
-      }
+      try { await deleteDoc(getStorePaths(storeSyncCode).inventoryDoc(itemId)); } catch (e) {}
     }
 
     async function pushBillToCloud(bill) {
       saveLocalCache();
       if (!db || !currentUser) return;
-      try {
-        const paths = getStorePaths(storeSyncCode);
-        await setDoc(paths.billsDoc(bill.id), bill);
-      } catch (e) {
-        console.error('Failed to push bill:', e);
-      }
+      try { await setDoc(getStorePaths(storeSyncCode).billsDoc(bill.id), bill); } catch (e) {}
     }
 
     async function removeBillFromCloud(billId) {
       saveLocalCache();
       if (!db || !currentUser) return;
-      try {
-        const paths = getStorePaths(storeSyncCode);
-        await deleteDoc(paths.billsDoc(billId));
-      } catch (e) {
-        console.error('Failed to delete bill:', e);
-      }
+      try { await deleteDoc(getStorePaths(storeSyncCode).billsDoc(billId)); } catch (e) {}
+    }
+
+    async function pushOnlineOrderToCloud(order) {
+      saveLocalCache();
+      if (!db || !currentUser) return;
+      try { await setDoc(getStorePaths(storeSyncCode).onlineOrdersDoc(order.id), order, { merge: true }); } catch (e) {}
+    }
+
+    async function removeOnlineOrderFromCloud(orderId) {
+      saveLocalCache();
+      if (!db || !currentUser) return;
+      try { await deleteDoc(getStorePaths(storeSyncCode).onlineOrdersDoc(orderId)); } catch (e) {}
     }
 
     async function pushExpenseToCloud(expense) {
       saveLocalCache();
       if (!db || !currentUser) return;
-      try {
-        const paths = getStorePaths(storeSyncCode);
-        await setDoc(paths.expensesDoc(expense.id), expense);
-      } catch (e) {
-        console.error('Failed to push expense:', e);
-      }
+      try { await setDoc(getStorePaths(storeSyncCode).expensesDoc(expense.id), expense); } catch (e) {}
     }
 
     async function removeExpenseFromCloud(expenseId) {
       saveLocalCache();
       if (!db || !currentUser) return;
-      try {
-        const paths = getStorePaths(storeSyncCode);
-        await deleteDoc(paths.expensesDoc(expenseId));
-      } catch (e) {
-        console.error('Failed to delete expense:', e);
-      }
+      try { await deleteDoc(getStorePaths(storeSyncCode).expensesDoc(expenseId)); } catch (e) {}
     }
 
     async function pushFullStateToCloud() {
@@ -1316,22 +1196,15 @@
       try {
         const paths = getStorePaths(storeSyncCode);
         await setDoc(paths.settingsDoc, state.settings, { merge: true });
-        for (const item of state.inventory) {
-          await setDoc(paths.inventoryDoc(item.id), item);
-        }
-        for (const bill of state.bills) {
-          await setDoc(paths.billsDoc(bill.id), bill);
-        }
-        for (const exp of (state.expenses || [])) {
-          await setDoc(paths.expensesDoc(exp.id), exp);
-        }
-      } catch (e) {
-        console.error('Full sync error:', e);
-      }
+        for (const item of state.inventory) await setDoc(paths.inventoryDoc(item.id), item);
+        for (const bill of state.bills) await setDoc(paths.billsDoc(bill.id), bill);
+        for (const ord of (state.onlineOrders || [])) await setDoc(paths.onlineOrdersDoc(ord.id), ord);
+        for (const exp of (state.expenses || [])) await setDoc(paths.expensesDoc(exp.id), exp);
+      } catch (e) {}
     }
 
     // =========================================================================
-    // HOUSE OF AKRUTHI BRAND LOGO & UI SHELL
+    // BRAND LOGO, SIDEBAR & NAVIGATION
     // =========================================================================
     function getBrandLogoHtml(sizeClass = 'w-12 h-12', inlineStyle = '') {
       const customUrl = state && state.settings && state.settings.customLogoUrl;
@@ -1342,28 +1215,6 @@
         '<svg viewBox="0 0 120 120" class="' + sizeClass + ' rounded-full shadow-sm" style="' + inlineStyle + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="House of Akruthi Logo">' +
           '<rect width="120" height="120" rx="60" fill="#F29595" />' +
           '<circle cx="60" cy="60" r="45" fill="none" stroke="#FCE27C" stroke-width="1.6" />' +
-          '<g fill="none" stroke="#FCE27C" stroke-width="1.4" stroke-linecap="round">' +
-            '<circle cx="60" cy="15" r="2.2" fill="#FCE27C" />' +
-            '<ellipse cx="54" cy="13" rx="3.2" ry="1.8" transform="rotate(-25 54 13)" />' +
-            '<ellipse cx="66" cy="13" rx="3.2" ry="1.8" transform="rotate(25 66 13)" />' +
-            '<ellipse cx="56" cy="19" rx="2.8" ry="1.6" transform="rotate(25 56 19)" />' +
-            '<ellipse cx="64" cy="19" rx="2.8" ry="1.6" transform="rotate(-25 64 19)" />' +
-            '<ellipse cx="76" cy="18" rx="3.5" ry="1.6" transform="rotate(20 76 18)" />' +
-            '<ellipse cx="89" cy="28" rx="3.5" ry="1.6" transform="rotate(42 89 28)" />' +
-            '<ellipse cx="99" cy="42" rx="3.5" ry="1.6" transform="rotate(64 99 42)" />' +
-            '<ellipse cx="44" cy="18" rx="3.5" ry="1.6" transform="rotate(-20 44 18)" />' +
-            '<ellipse cx="31" cy="28" rx="3.5" ry="1.6" transform="rotate(-42 31 28)" />' +
-            '<ellipse cx="21" cy="42" rx="3.5" ry="1.6" transform="rotate(-64 21 42)" />' +
-            '<circle cx="60" cy="105" r="2.2" fill="#FCE27C" />' +
-            '<ellipse cx="54" cy="107" rx="3.2" ry="1.8" transform="rotate(25 54 107)" />' +
-            '<ellipse cx="66" cy="107" rx="3.2" ry="1.8" transform="rotate(-25 66 107)" />' +
-            '<ellipse cx="44" cy="102" rx="3.5" ry="1.6" transform="rotate(20 44 102)" />' +
-            '<ellipse cx="31" cy="92" rx="3.5" ry="1.6" transform="rotate(42 31 92)" />' +
-            '<ellipse cx="21" cy="78" rx="3.5" ry="1.6" transform="rotate(64 21 78)" />' +
-            '<ellipse cx="76" cy="102" rx="3.5" ry="1.6" transform="rotate(-20 76 102)" />' +
-            '<ellipse cx="89" cy="92" rx="3.5" ry="1.6" transform="rotate(-42 89 92)" />' +
-            '<ellipse cx="99" cy="78" rx="3.5" ry="1.6" transform="rotate(-64 99 78)" />' +
-          '</g>' +
           '<text x="60" y="75" text-anchor="middle" font-family="Georgia, serif" font-size="46" font-weight="500" fill="#FCE27C">A</text>' +
         '</svg>'
       );
@@ -1403,14 +1254,17 @@
       }
 
       const billsBadge = document.getElementById('nav-bills-count');
-      if (billsBadge) {
-        billsBadge.textContent = state.bills.length;
+      if (billsBadge) billsBadge.textContent = state.bills.length;
+
+      const pendingOnlineCount = (state.onlineOrders || []).filter(o => o.status === 'Pending Payment Verification').length;
+      const onlineBadge = document.getElementById('nav-online-orders-badge');
+      if (onlineBadge) {
+        onlineBadge.textContent = pendingOnlineCount;
+        onlineBadge.classList.toggle('hidden', pendingOnlineCount === 0);
       }
 
       const custBadge = document.getElementById('nav-customers-count');
-      if (custBadge) {
-        custBadge.textContent = getCustomerDirectoryList().length;
-      }
+      if (custBadge) custBadge.textContent = getCustomerDirectoryList().length;
     }
 
     function toggleSidebar(open) {
@@ -1442,21 +1296,14 @@
       const container = document.getElementById('main-content');
       if (!container) return;
 
-      if (currentView === 'dashboard') {
-        container.innerHTML = renderDashboardView();
-      } else if (currentView === 'billing') {
-        container.innerHTML = renderBillingView();
-      } else if (currentView === 'inventory') {
-        container.innerHTML = renderInventoryView();
-      } else if (currentView === 'bills') {
-        container.innerHTML = renderBillsView();
-      } else if (currentView === 'customers') {
-        container.innerHTML = renderCustomersView();
-      } else if (currentView === 'expenses') {
-        container.innerHTML = renderExpensesView();
-      } else if (currentView === 'settings') {
-        container.innerHTML = renderSettingsView();
-      }
+      if (currentView === 'dashboard') container.innerHTML = renderDashboardView();
+      else if (currentView === 'billing') container.innerHTML = renderBillingView();
+      else if (currentView === 'inventory') container.innerHTML = renderInventoryView();
+      else if (currentView === 'bills') container.innerHTML = renderBillsView();
+      else if (currentView === 'online-orders') container.innerHTML = renderOnlineOrdersView();
+      else if (currentView === 'customers') container.innerHTML = renderCustomersView();
+      else if (currentView === 'expenses') container.innerHTML = renderExpensesView();
+      else if (currentView === 'settings') container.innerHTML = renderSettingsView();
     }
 
     function openModal(title, bodyHtml, maxWidthClass = 'max-w-2xl') {
@@ -1510,14 +1357,12 @@
     }
 
     // =========================================================================
-    // STORE PIN & FACE ID LOCK SCREEN
+    // OWNER PIN & FACE ID LOCK SCREEN
     // =========================================================================
     function appendPinDigit(d) {
       const input = document.getElementById('pin-input');
       if (!input) return;
-      if (input.value.length < 6) {
-        input.value += String(d);
-      }
+      if (input.value.length < 6) input.value += String(d);
       document.getElementById('pin-error-msg').textContent = '';
     }
 
@@ -1569,13 +1414,11 @@
       const lockScreen = document.getElementById('pin-lock-screen');
       lockScreen.classList.remove('hidden');
       const input = document.getElementById('pin-input');
-      if (input) {
-        input.value = '';
-      }
+      if (input) input.value = '';
     }
 
     // =========================================================================
-    // DASHBOARD VIEW (TRUE PROFIT AFTER EXPENSES + HEADING STOCK < 10 ALERTS)
+    // DASHBOARD VIEW
     // =========================================================================
     function renderDashboardView() {
       const totalItems = state.inventory.reduce((s, i) => s + (Number(i.stock) || 0), 0);
@@ -1600,6 +1443,7 @@
 
       const lowHeadingAlerts = getLowStockHeadingsBelowTen();
       const recentBills = state.bills.slice(0, 5);
+      const pendingOnlineOrders = (state.onlineOrders || []).filter(o => o.status === 'Pending Payment Verification');
 
       return `
         <div class="space-y-6">
@@ -1629,6 +1473,19 @@
             </div>
           </div>
 
+          ${pendingOnlineOrders.length > 0 ? `
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">New Storefront Orders</span>
+                <h3 class="font-serif text-base font-bold text-emerald-950 mt-1">You have ${pendingOnlineOrders.length} Online Order(s) awaiting UPI UTR verification</h3>
+                <p class="text-xs text-emerald-800 mt-0.5">Verify payment in PhonePe, generate the official GST Tax Invoice, and send dispatch details on WhatsApp.</p>
+              </div>
+              <button onclick="switchView('online-orders')" class="px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 transition shrink-0">
+                Review Online Orders →
+              </button>
+            </div>
+          ` : ''}
+
           <!-- Sales, Expenses & True Profit Breakdown Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
@@ -1646,7 +1503,7 @@
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
               <p class="text-xs font-medium text-muted">Store Expenses &amp; Overheads</p>
               <p class="font-serif text-2xl font-bold text-rose-700 mt-1">${formatINR(totalStoreExpenses)}</p>
-              <p class="text-[11px] text-muted mt-1.5">Packaging, courier, tailoring &amp; ads (<button onclick="switchView('expenses')" class="text-burgundy font-semibold hover:underline">Manage</button>)</p>
+              <p class="text-[11px] text-muted mt-1.5">Travel, food, stock purchase &amp; overheads (<button onclick="switchView('expenses')" class="text-burgundy font-semibold hover:underline">Manage</button>)</p>
             </div>
 
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
@@ -1668,7 +1525,7 @@
             </div>
           </div>
 
-          <!-- Category Heading Low Stock Alerts (< 10 Units) & Recent Bills -->
+          <!-- Category Heading Low Stock Alerts & Recent Bills -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
               <div class="flex items-center justify-between mb-4">
@@ -1731,33 +1588,326 @@
     }
 
     // =========================================================================
+    // ONLINE ORDERS TAB (VERIFY UPI UTR, GENERATE BILL & DISPATCH WHATSAPP)
+    // =========================================================================
+    function setOnlineOrdersSearch(val) {
+      onlineOrdersSearch = val;
+      renderCurrentView();
+    }
+
+    function setOnlineOrdersStatusFilter(val) {
+      onlineOrdersStatusFilter = val;
+      renderCurrentView();
+    }
+
+    async function verifyOnlineOrderAndGenerateBill(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+
+      if (ord.generatedBillId) {
+        const existingBill = state.bills.find(b => b.id === ord.generatedBillId);
+        if (existingBill) {
+          openInvoiceModal(existingBill.id);
+          return;
+        }
+      }
+
+      const invNum = (state.settings.invoicePrefix || 'HOA') + '-' + (state.settings.nextInvoiceNumber || 1001);
+      let internalTotalCost = 0;
+
+      const billItems = (ord.items || []).map(it => {
+        const invItem = state.inventory.find(i => i.id === it.itemId);
+        const unitCost = invItem ? Math.max(0, Number(invItem.costPrice) || 0) : 0;
+        internalTotalCost += unitCost * (Number(it.qty) || 1);
+        return {
+          itemId: it.itemId,
+          hsnCode: it.hsnCode || getHsnForCategory(it.category),
+          name: it.name,
+          category: normalizeCategoryName(it.category),
+          size: it.size || '',
+          color: it.color || '',
+          variant: it.variant || '',
+          qty: Number(it.qty) || 1,
+          baseUnitSell: Number(it.unitSellPrice) || 0,
+          unitDiscount: 0,
+          unitSellPrice: Number(it.unitSellPrice) || 0,
+          unitCostPrice: unitCost,
+          gstRate: Number(it.gstRate) || 5,
+          lineTaxable: Number(it.lineTaxable) || 0,
+          lineGst: Number(it.lineGst) || 0,
+          lineTotal: Number(it.lineTotal) || 0,
+        };
+      });
+
+      const bill = {
+        id: generateId('bill'),
+        invoiceNumber: invNum,
+        onlineOrderNumber: ord.orderNumber,
+        createdAt: new Date().toISOString(),
+        customerName: ord.customerName || 'Online Customer',
+        customerPhone: ord.customerPhone || '',
+        customerAddress: ord.customerAddress || '',
+        customerGstin: '',
+        paymentMode: `Online UPI (UTR: ${ord.utrNumber || 'Verified'})`,
+        gstRemoved: false,
+        discountType: 'flat',
+        discountValue: 0,
+        discount: 0,
+        items: billItems,
+        subtotalExclGst: Number(ord.subtotalExclGst) || 0,
+        totalGst: Number(ord.totalGst) || 0,
+        grandTotal: Number(ord.grandTotal) || 0,
+        internalTotalCost: Math.round(internalTotalCost * 100) / 100,
+      };
+
+      state.bills.unshift(bill);
+      state.settings.nextInvoiceNumber = (Number(state.settings.nextInvoiceNumber) || 1001) + 1;
+
+      ord.status = 'Verified & Billed';
+      ord.generatedBillId = bill.id;
+      ord.generatedInvoiceNumber = invNum;
+      ord.verifiedAt = new Date().toISOString();
+
+      await pushBillToCloud(bill);
+      await pushSettingsToCloud();
+      await pushOnlineOrderToCloud(ord);
+
+      renderCurrentView();
+      openInvoiceModal(bill.id);
+      showToast(`Payment verified! Tax Invoice ${invNum} created for Order #${ord.orderNumber}.`);
+    }
+
+    async function markOnlineOrderDispatched(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+      ord.status = 'Dispatched';
+      ord.dispatchedAt = new Date().toISOString();
+      await pushOnlineOrderToCloud(ord);
+      renderCurrentView();
+      showToast(`Order #${ord.orderNumber} marked as Dispatched!`);
+    }
+
+    async function sendOnlineOrderBillAndDispatchWhatsApp(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+      const s = state.settings;
+      const digits = String(ord.customerPhone || '').replace(/\D/g, '');
+      const phoneParam = digits.length === 10 ? '91' + digits : digits;
+
+      const bill = ord.generatedBillId ? state.bills.find(b => b.id === ord.generatedBillId) : null;
+      if (bill && typeof html2pdf !== 'undefined') {
+        try {
+          const { pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
+          triggerBlobDownload(pdfBlob, safeFilename);
+        } catch (e) {}
+      }
+
+      const itemsSummary = (ord.items || [])
+        .map(it => `• ${it.name}${it.variant ? ' (' + it.variant + ')' : ''} × ${it.qty}`)
+        .join('\n');
+
+      const msg =
+        `Namaste ${ord.customerName || 'Valued Customer'}! 🙏✨\n\n` +
+        `Your payment (UTR: *${ord.utrNumber}*) for *${s.storeName}* Online Order *#${ord.orderNumber}* (${formatINR(ord.grandTotal)}) has been verified!\n\n` +
+        (ord.generatedInvoiceNumber ? `🧾 *Tax Invoice #:* ${ord.generatedInvoiceNumber} (PDF attached)\n` : '') +
+        `📦 *Items:*\n${itemsSummary}\n\n` +
+        `📍 *Shipping Address:* ${ord.customerAddress}\n` +
+        `🚚 Your parcel is being dispatched shortly. We will share your courier tracking link here.\n\n` +
+        `Thank you for shopping with *${s.storeName}*! 🌸`;
+
+      const encoded = encodeURIComponent(msg);
+      const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+      window.open(waUrl, '_blank', 'noopener');
+    }
+
+    function deleteOnlineOrder(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+      showConfirmModal(
+        'Delete Online Order #' + ord.orderNumber + '?',
+        'Are you sure you want to remove this online order record? (Note: If stock was deducted during checkout, restore it manually in Inventory if cancelled.)',
+        async () => {
+          state.onlineOrders = (state.onlineOrders || []).filter(o => o.id !== orderId);
+          await removeOnlineOrderFromCloud(orderId);
+          renderCurrentView();
+          showToast('Online order deleted.');
+        }
+      );
+    }
+
+    function renderOnlineOrdersView() {
+      const orders = state.onlineOrders || [];
+      const q = onlineOrdersSearch.trim().toLowerCase();
+
+      const filtered = orders.filter(o => {
+        const matchStatus = onlineOrdersStatusFilter === 'ALL' || o.status === onlineOrdersStatusFilter;
+        const matchSearch = !q ||
+          (o.orderNumber && o.orderNumber.toLowerCase().includes(q)) ||
+          (o.customerName && o.customerName.toLowerCase().includes(q)) ||
+          (o.customerPhone && o.customerPhone.toLowerCase().includes(q)) ||
+          (o.utrNumber && o.utrNumber.toLowerCase().includes(q));
+        return matchStatus && matchSearch;
+      });
+
+      const pendingCount = orders.filter(o => o.status === 'Pending Payment Verification').length;
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="font-serif text-2xl font-bold text-charcoal">Online Storefront Orders</h2>
+              <p class="text-xs text-muted mt-0.5">Verify customer PhonePe UPI UTR numbers, generate official GST bills, and send dispatch updates on WhatsApp.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">
+                ${pendingCount} Pending Verification
+              </span>
+              <button onclick="refreshCloudSyncNow()" class="px-3.5 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-burgundy hover:bg-blush transition">
+                Refresh Orders
+              </button>
+            </div>
+          </div>
+
+          <!-- Search & Status Filter -->
+          <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm flex flex-col sm:flex-row gap-3">
+            <div class="sm:w-64">
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Order Status</label>
+              <select
+                onchange="setOnlineOrdersStatusFilter(this.value)"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+              >
+                <option value="ALL" ${onlineOrdersStatusFilter === 'ALL' ? 'selected' : ''}>All Orders (${orders.length})</option>
+                <option value="Pending Payment Verification" ${onlineOrdersStatusFilter === 'Pending Payment Verification' ? 'selected' : ''}>Pending Payment Verification (${pendingCount})</option>
+                <option value="Verified & Billed" ${onlineOrdersStatusFilter === 'Verified & Billed' ? 'selected' : ''}>Verified &amp; Billed</option>
+                <option value="Dispatched" ${onlineOrdersStatusFilter === 'Dispatched' ? 'selected' : ''}>Dispatched</option>
+              </select>
+            </div>
+            <div class="flex-1">
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Online Orders</label>
+              <input
+                type="text"
+                value="${escapeHtml(onlineOrdersSearch)}"
+                oninput="setOnlineOrdersSearch(this.value)"
+                placeholder="Search by Order # (ORD-...), UTR Number, Customer Name, or Mobile..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
+              />
+            </div>
+          </div>
+
+          ${filtered.length === 0
+            ? `<div class="bg-white rounded-2xl border border-sand p-12 text-center space-y-2 shadow-sm">
+                 <p class="font-serif text-lg font-bold text-charcoal">No Online Orders Yet</p>
+                 <p class="text-xs text-muted max-w-md mx-auto">When customers complete UPI checkout on your storefront page, their Order Number, UTR reference, and delivery address will appear here automatically.</p>
+               </div>`
+            : `<div class="space-y-4">
+                ${filtered.map(ord => {
+                  const isPending = ord.status === 'Pending Payment Verification';
+                  const isDispatched = ord.status === 'Dispatched';
+                  const badgeClass = isPending
+                    ? 'bg-amber-100 text-amber-900 border-amber-200'
+                    : (isDispatched ? 'bg-emerald-100 text-emerald-900 border-emerald-200' : 'bg-blue-100 text-blue-900 border-blue-200');
+
+                  return `
+                    <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-4">
+                      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-sand pb-3.5">
+                        <div>
+                          <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-serif text-lg font-bold text-burgundy">#${escapeHtml(ord.orderNumber)}</span>
+                            <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${badgeClass}">${escapeHtml(ord.status)}</span>
+                            ${ord.generatedInvoiceNumber ? `<span class="px-2.5 py-0.5 rounded-full bg-blush text-burgundy text-[11px] font-bold">Bill: ${escapeHtml(ord.generatedInvoiceNumber)}</span>` : ''}
+                          </div>
+                          <p class="text-xs text-muted mt-1">
+                            Placed on <strong>${new Date(ord.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong> • Stock already deducted
+                          </p>
+                        </div>
+                        <div class="text-left sm:text-right">
+                          <p class="text-xs text-muted">Order Amount (Incl. GST)</p>
+                          <p class="font-serif text-xl font-bold text-burgundy">${formatINR(ord.grandTotal)}</p>
+                        </div>
+                      </div>
+
+                      <!-- Customer & UPI UTR Details -->
+                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-1">
+                          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Customer &amp; Delivery Address</p>
+                          <p class="text-sm font-bold text-charcoal">${escapeHtml(ord.customerName)} • <span class="text-burgundy">${escapeHtml(ord.customerPhone)}</span></p>
+                          <p class="text-muted leading-relaxed">${escapeHtml(ord.customerAddress)}</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-1">
+                          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">UPI Payment Reference</p>
+                          <p class="text-sm font-bold text-charcoal">UTR / Txn ID: <span class="text-emerald-700 select-all">${escapeHtml(ord.utrNumber)}</span></p>
+                          <p class="text-muted">Paid to Merchant UPI: <strong>${escapeHtml(ord.upiIdPaidTo || state.settings.upiId)}</strong></p>
+                        </div>
+                      </div>
+
+                      <!-- Ordered Items -->
+                      <div class="overflow-x-auto border border-sand rounded-xl">
+                        <table class="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr class="bg-alabaster border-b border-sand text-[10px] uppercase tracking-wider text-muted">
+                              <th class="px-3.5 py-2 font-semibold">Item</th>
+                              <th class="px-3.5 py-2 font-semibold">Size / Colour</th>
+                              <th class="px-3.5 py-2 font-semibold text-center">Qty</th>
+                              <th class="px-3.5 py-2 font-semibold text-right">Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody class="divide-y divide-sand/60">
+                            ${(ord.items || []).map(it => `
+                              <tr>
+                                <td class="px-3.5 py-2 font-semibold text-charcoal">
+                                  ${escapeHtml(it.name)}
+                                  ${it.isGift ? `<span class="ml-1.5 px-2 py-0.5 rounded bg-blush text-burgundy text-[10px] font-semibold">🎁 Gift${it.giftMessage ? ': ' + escapeHtml(it.giftMessage) : ''}</span>` : ''}
+                                </td>
+                                <td class="px-3.5 py-2 text-muted">${escapeHtml(it.variant || 'Standard')}</td>
+                                <td class="px-3.5 py-2 text-center font-bold">${it.qty}</td>
+                                <td class="px-3.5 py-2 text-right font-bold text-charcoal">${formatINR(it.lineTotal)}</td>
+                              </tr>
+                            `).join('')}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <!-- Action Buttons -->
+                      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        ${!ord.generatedBillId
+                          ? `<button type="button" onclick="verifyOnlineOrderAndGenerateBill('${ord.id}')" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-bold hover:bg-burgundy-dark transition shadow-sm">
+                               ✓ Verify Payment &amp; Generate Tax Invoice
+                             </button>`
+                          : `<button type="button" onclick="openInvoiceModal('${ord.generatedBillId}')" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition">
+                               View / Download 4K Bill (${escapeHtml(ord.generatedInvoiceNumber)})
+                             </button>`
+                        }
+                        <button type="button" onclick="sendOnlineOrderBillAndDispatchWhatsApp('${ord.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition shadow-sm">
+                          WhatsApp Customer Bill &amp; Dispatch
+                        </button>
+                        ${!isDispatched
+                          ? `<button type="button" onclick="markOnlineOrderDispatched('${ord.id}')" class="px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-charcoal text-xs font-semibold hover:bg-blush transition">
+                               Mark Dispatched
+                             </button>`
+                          : ''
+                        }
+                        <button type="button" onclick="deleteOnlineOrder('${ord.id}')" class="px-3 py-2 rounded-xl text-xs font-medium text-red-700 hover:bg-red-50 transition">
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
+          }
+        </div>
+      `;
+    }
+
+    // =========================================================================
     // NEW BILL (TYPE, SIZE, COLOUR & IN-STOCK FILTERS + GST TOGGLE + DISCOUNTS)
     // =========================================================================
-    function setBillingSearch(val) {
-      billingSearch = val;
-      renderCurrentView();
-    }
-
-    function setBillingCategory(cat) {
-      billingCategory = cat;
-      renderCurrentView();
-    }
-
-    function setBillingSizeFilter(sizeVal) {
-      billingSizeFilter = sizeVal;
-      renderCurrentView();
-    }
-
-    function setBillingColorFilter(colorVal) {
-      billingColorFilter = colorVal;
-      renderCurrentView();
-    }
-
-    function toggleBillingInStockOnly(checked) {
-      billingInStockOnly = Boolean(checked);
-      renderCurrentView();
-    }
-
+    function setBillingSearch(val) { billingSearch = val; renderCurrentView(); }
+    function setBillingCategory(cat) { billingCategory = cat; renderCurrentView(); }
+    function setBillingSizeFilter(sizeVal) { billingSizeFilter = sizeVal; renderCurrentView(); }
+    function setBillingColorFilter(colorVal) { billingColorFilter = colorVal; renderCurrentView(); }
+    function toggleBillingInStockOnly(checked) { billingInStockOnly = Boolean(checked); renderCurrentView(); }
     function resetBillingFilters() {
       billingSearch = '';
       billingCategory = 'All';
@@ -1766,21 +1916,9 @@
       billingInStockOnly = false;
       renderCurrentView();
     }
-
-    function toggleRemoveGstOnBill(checked) {
-      removeGstOnBill = Boolean(checked);
-      renderCurrentView();
-    }
-
-    function setBillDiscountType(type) {
-      billDiscountType = type === 'percent' ? 'percent' : 'flat';
-      recalcBillSummaryUI();
-    }
-
-    function onBillDiscountInput(val) {
-      billDiscountInputVal = Math.max(0, Number(val) || 0);
-      recalcBillSummaryUI();
-    }
+    function toggleRemoveGstOnBill(checked) { removeGstOnBill = Boolean(checked); renderCurrentView(); }
+    function setBillDiscountType(type) { billDiscountType = type === 'percent' ? 'percent' : 'flat'; recalcBillSummaryUI(); }
+    function onBillDiscountInput(val) { billDiscountInputVal = Math.max(0, Number(val) || 0); recalcBillSummaryUI(); }
 
     function addToCart(itemId) {
       const item = state.inventory.find(i => i.id === itemId);
@@ -1797,12 +1935,7 @@
         }
         existing.qty += 1;
       } else {
-        cart.push({
-          itemId,
-          qty: 1,
-          discType: 'flat',
-          discVal: 0,
-        });
+        cart.push({ itemId, qty: 1, discType: 'flat', discVal: 0 });
       }
       renderCurrentView();
     }
@@ -1813,14 +1946,11 @@
       const item = state.inventory.find(i => i.id === itemId);
       const maxStock = item ? Number(item.stock) : 999;
       const nextQty = cart[idx].qty + delta;
-      if (nextQty <= 0) {
-        cart.splice(idx, 1);
-      } else if (nextQty > maxStock) {
+      if (nextQty <= 0) cart.splice(idx, 1);
+      else if (nextQty > maxStock) {
         showToast('Only ' + maxStock + ' units in stock.', 'error');
         return;
-      } else {
-        cart[idx].qty = nextQty;
-      }
+      } else cart[idx].qty = nextQty;
       renderCurrentView();
     }
 
@@ -1992,12 +2122,8 @@
     }
 
     function renderBillingView() {
-      const availableSizes = Array.from(new Set(
-        state.inventory.map(i => getItemSizeAndColor(i).size).filter(Boolean)
-      )).sort();
-      const availableColors = Array.from(new Set(
-        state.inventory.map(i => getItemSizeAndColor(i).color).filter(Boolean)
-      )).sort();
+      const availableSizes = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).size).filter(Boolean))).sort();
+      const availableColors = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).color).filter(Boolean))).sort();
 
       const query = billingSearch.trim().toLowerCase();
       const filtered = state.inventory.filter(item => {
@@ -2027,89 +2153,60 @@
 
       return `
         <div class="space-y-5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 class="font-serif text-2xl font-bold text-charcoal">New Customer Bill</h2>
-              <p class="text-xs text-muted mt-0.5">Filter products by Type, Size, Colour, or In-Stock availability to add items quickly.</p>
-            </div>
+          <div>
+            <h2 class="font-serif text-2xl font-bold text-charcoal">New Customer Bill</h2>
+            <p class="text-xs text-muted mt-0.5">Filter products by Type, Size, Colour, or In-Stock availability to add items quickly.</p>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Product Catalog Picker (Left) -->
             <div class="lg:col-span-7 bg-white rounded-2xl border border-sand p-4 sm:p-5 shadow-sm space-y-3.5">
-              <!-- Search + Type, Size & Colour Filter Dropdowns -->
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <div class="sm:col-span-5">
                   <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Product</label>
-                  <input
-                    type="text"
-                    value="${escapeHtml(billingSearch)}"
-                    oninput="setBillingSearch(this.value)"
-                    placeholder="Search name, size, colour..."
-                    class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
-                  />
+                  <input type="text" value="${escapeHtml(billingSearch)}" oninput="setBillingSearch(this.value)" placeholder="Search name, size, colour..." class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
                 </div>
                 <div class="sm:col-span-3">
                   <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Type</label>
-                  <select
-                    onchange="setBillingCategory(this.value)"
-                    class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                  >
+                  <select onchange="setBillingCategory(this.value)" class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                     <option value="All" ${billingCategory === 'All' ? 'selected' : ''}>All Types</option>
                     ${CATEGORIES.map(c => `<option value="${c}" ${billingCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
                   </select>
                 </div>
                 <div class="sm:col-span-2">
                   <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Size</label>
-                  <select
-                    onchange="setBillingSizeFilter(this.value)"
-                    class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                  >
+                  <select onchange="setBillingSizeFilter(this.value)" class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                     <option value="All" ${billingSizeFilter === 'All' ? 'selected' : ''}>All Sizes</option>
                     ${availableSizes.map(sz => `<option value="${escapeHtml(sz)}" ${billingSizeFilter === sz ? 'selected' : ''}>${escapeHtml(sz)}</option>`).join('')}
                   </select>
                 </div>
                 <div class="sm:col-span-2">
                   <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Colour</label>
-                  <select
-                    onchange="setBillingColorFilter(this.value)"
-                    class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                  >
+                  <select onchange="setBillingColorFilter(this.value)" class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                     <option value="All" ${billingColorFilter === 'All' ? 'selected' : ''}>All Colours</option>
                     ${availableColors.map(cl => `<option value="${escapeHtml(cl)}" ${billingColorFilter === cl ? 'selected' : ''}>${escapeHtml(cl)}</option>`).join('')}
                   </select>
                 </div>
               </div>
 
-              <!-- Category Pills + In-Stock Toggle & Reset -->
               <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <div class="flex flex-wrap gap-1.5">
                   ${['All', ...CATEGORIES].map(cat => `
-                    <button
-                      onclick="setBillingCategory('${cat}')"
-                      class="px-3 py-1 rounded-xl text-xs font-semibold transition ${billingCategory === cat ? 'bg-burgundy text-white' : 'bg-alabaster text-charcoal hover:bg-blush'}"
-                    >
+                    <button onclick="setBillingCategory('${cat}')" class="px-3 py-1 rounded-xl text-xs font-semibold transition ${billingCategory === cat ? 'bg-burgundy text-white' : 'bg-alabaster text-charcoal hover:bg-blush'}">
                       ${escapeHtml(cat)}
                     </button>
                   `).join('')}
                 </div>
                 <div class="flex items-center gap-3">
                   <label class="inline-flex items-center gap-1.5 text-xs font-medium text-charcoal cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      ${billingInStockOnly ? 'checked' : ''}
-                      onchange="toggleBillingInStockOnly(this.checked)"
-                      class="w-3.5 h-3.5 accent-burgundy rounded cursor-pointer"
-                    />
+                    <input type="checkbox" ${billingInStockOnly ? 'checked' : ''} onchange="toggleBillingInStockOnly(this.checked)" class="w-3.5 h-3.5 accent-burgundy rounded cursor-pointer" />
                     <span>In Stock Only</span>
                   </label>
                   ${hasActiveBillingFilters ? `<button onclick="resetBillingFilters()" class="text-xs font-semibold text-burgundy hover:underline">Reset</button>` : ''}
                 </div>
               </div>
 
-              <!-- Product Grid -->
               ${filtered.length === 0
-                ? `<div class="p-8 text-center text-xs text-muted bg-alabaster rounded-xl">No matching products found. ${hasActiveBillingFilters ? '<button onclick="resetBillingFilters()" class="text-burgundy font-semibold underline ml-1">Reset filters</button>' : ''}</div>`
+                ? `<div class="p-8 text-center text-xs text-muted bg-alabaster rounded-xl">No matching products found.</div>`
                 : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[62vh] overflow-y-auto pr-1">
                     ${filtered.map(item => {
                       const effectiveRate = removeGstOnBill ? 0 : item.gstRate;
@@ -2138,11 +2235,7 @@
                               <p class="text-sm font-bold text-burgundy">${formatINRCompact(m.customerPriceInclGst)}</p>
                               <p class="text-[10px] text-muted">${removeGstOnBill ? 'GST Removed (0%)' : 'Incl. ' + m.rate + '% GST'}</p>
                             </div>
-                            <button
-                              onclick="addToCart('${item.id}')"
-                              ${outOfStock ? 'disabled' : ''}
-                              class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${outOfStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-burgundy text-white hover:bg-burgundy-dark shadow-sm'}"
-                            >
+                            <button onclick="addToCart('${item.id}')" ${outOfStock ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${outOfStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-burgundy text-white hover:bg-burgundy-dark shadow-sm'}">
                               ${inCart ? '+ Add (' + inCart.qty + ')' : '+ Add'}
                             </button>
                           </div>
@@ -2163,21 +2256,14 @@
                 ${cart.length > 0 ? `<button onclick="clearCart()" class="text-xs text-red-600 font-medium hover:underline">Clear</button>` : ''}
               </div>
 
-              <!-- Remove GST Toggle -->
               <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-alabaster border border-sand cursor-pointer select-none">
                 <div>
                   <span class="text-xs font-bold text-charcoal block">Remove GST from this Bill</span>
                   <span class="text-[10px] text-muted">Sets GST to 0% for direct non-GST billing</span>
                 </div>
-                <input
-                  type="checkbox"
-                  ${removeGstOnBill ? 'checked' : ''}
-                  onchange="toggleRemoveGstOnBill(this.checked)"
-                  class="w-4 h-4 accent-burgundy rounded cursor-pointer"
-                />
+                <input type="checkbox" ${removeGstOnBill ? 'checked' : ''} onchange="toggleRemoveGstOnBill(this.checked)" class="w-4 h-4 accent-burgundy rounded cursor-pointer" />
               </label>
 
-              <!-- Customer Info -->
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input id="bill-cust-name" type="text" placeholder="Customer Name (Optional)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy" />
                 <input id="bill-cust-phone" type="tel" placeholder="WhatsApp / Mobile Number" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy" />
@@ -2190,7 +2276,6 @@
                 </select>
               </div>
 
-              <!-- Cart Lines with Item-Level ₹/% Discount -->
               ${summary.lines.length === 0
                 ? `<div class="p-8 text-center rounded-xl bg-alabaster border border-dashed border-sand text-xs text-muted">Select items from the left to build a bill.</div>`
                 : `<div class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
@@ -2216,22 +2301,11 @@
                         <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-sand/60 text-[11px]">
                           <span class="text-muted">Item Discount / unit:</span>
                           <div class="flex items-center gap-1">
-                            <select
-                              onchange="updateCartItemDiscount('${l.item.id}', this.value, ${l.discVal})"
-                              class="px-1.5 py-0.5 rounded border border-sand bg-white text-[11px] font-semibold text-charcoal"
-                            >
+                            <select onchange="updateCartItemDiscount('${l.item.id}', this.value, ${l.discVal})" class="px-1.5 py-0.5 rounded border border-sand bg-white text-[11px] font-semibold text-charcoal">
                               <option value="flat" ${l.discType === 'flat' ? 'selected' : ''}>₹</option>
                               <option value="percent" ${l.discType === 'percent' ? 'selected' : ''}>%</option>
                             </select>
-                            <input
-                              type="number"
-                              min="0"
-                              step="1"
-                              value="${l.discVal || ''}"
-                              placeholder="0"
-                              onchange="updateCartItemDiscount('${l.item.id}', '${l.discType}', this.value)"
-                              class="w-16 text-right px-2 py-0.5 rounded border border-sand bg-white text-[11px] font-semibold text-charcoal"
-                            />
+                            <input type="number" min="0" step="1" value="${l.discVal || ''}" placeholder="0" onchange="updateCartItemDiscount('${l.item.id}', '${l.discType}', this.value)" class="w-16 text-right px-2 py-0.5 rounded border border-sand bg-white text-[11px] font-semibold text-charcoal" />
                           </div>
                         </div>
                       </div>
@@ -2239,7 +2313,6 @@
                   </div>`
               }
 
-              <!-- Totals & Bill-Level ₹/% Discount -->
               <div class="border-t border-sand pt-3 space-y-2 text-xs">
                 <div class="flex justify-between text-muted">
                   <span>Taxable Subtotal ${removeGstOnBill ? '(No GST)' : '(Excl. GST)'}</span>
@@ -2253,27 +2326,10 @@
                   <span>Bill Discount:</span>
                   <div class="flex items-center gap-1.5">
                     <div class="inline-flex rounded-lg border border-sand overflow-hidden bg-alabaster">
-                      <button
-                        type="button"
-                        onclick="setBillDiscountType('flat'); renderCurrentView();"
-                        class="px-2 py-1 text-[11px] font-bold ${billDiscountType === 'flat' ? 'bg-burgundy text-white' : 'text-charcoal'}"
-                      >₹</button>
-                      <button
-                        type="button"
-                        onclick="setBillDiscountType('percent'); renderCurrentView();"
-                        class="px-2 py-1 text-[11px] font-bold ${billDiscountType === 'percent' ? 'bg-burgundy text-white' : 'text-charcoal'}"
-                      >%</button>
+                      <button type="button" onclick="setBillDiscountType('flat'); renderCurrentView();" class="px-2 py-1 text-[11px] font-bold ${billDiscountType === 'flat' ? 'bg-burgundy text-white' : 'text-charcoal'}">₹</button>
+                      <button type="button" onclick="setBillDiscountType('percent'); renderCurrentView();" class="px-2 py-1 text-[11px] font-bold ${billDiscountType === 'percent' ? 'bg-burgundy text-white' : 'text-charcoal'}">%</button>
                     </div>
-                    <input
-                      id="bill-discount"
-                      type="number"
-                      min="0"
-                      step="1"
-                      value="${billDiscountInputVal || ''}"
-                      placeholder="0"
-                      oninput="onBillDiscountInput(this.value)"
-                      class="w-20 text-right px-2.5 py-1 rounded-lg border border-sand bg-alabaster text-xs font-semibold text-charcoal"
-                    />
+                    <input id="bill-discount" type="number" min="0" step="1" value="${billDiscountInputVal || ''}" placeholder="0" oninput="onBillDiscountInput(this.value)" class="w-20 text-right px-2.5 py-1 rounded-lg border border-sand bg-alabaster text-xs font-semibold text-charcoal" />
                   </div>
                 </div>
                 <div class="flex justify-between text-[11px] text-emerald-700">
@@ -2286,10 +2342,7 @@
                 </div>
               </div>
 
-              <button
-                onclick="finalizeBill()"
-                class="w-full py-3 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-md"
-              >
+              <button onclick="finalizeBill()" class="w-full py-3 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-md">
                 ${removeGstOnBill ? 'Generate Bill & Deduct Stock' : 'Generate Tax Invoice & Deduct Stock'}
               </button>
             </div>
@@ -2299,28 +2352,12 @@
     }
 
     // =========================================================================
-    // INVENTORY & PRICING VIEW (TYPE, SIZE & COLOUR FILTERS + 4K PHOTOS)
+    // INVENTORY & PRICING VIEW
     // =========================================================================
-    function setInvSearch(val) {
-      invSearch = val;
-      renderCurrentView();
-    }
-
-    function setInvCategory(cat) {
-      invCategory = cat;
-      renderCurrentView();
-    }
-
-    function setInvSizeFilter(sizeVal) {
-      invSizeFilter = sizeVal;
-      renderCurrentView();
-    }
-
-    function setInvColorFilter(colorVal) {
-      invColorFilter = colorVal;
-      renderCurrentView();
-    }
-
+    function setInvSearch(val) { invSearch = val; renderCurrentView(); }
+    function setInvCategory(cat) { invCategory = cat; renderCurrentView(); }
+    function setInvSizeFilter(sizeVal) { invSizeFilter = sizeVal; renderCurrentView(); }
+    function setInvColorFilter(colorVal) { invColorFilter = colorVal; renderCurrentView(); }
     function resetInventoryFilters() {
       invSearch = '';
       invCategory = 'All';
@@ -2363,7 +2400,6 @@
             </div>
           ` : ''}
 
-          <!-- High-Resolution 4K Product Photo Upload -->
           <div class="p-3.5 rounded-xl bg-alabaster border border-sand flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
               <div id="item-image-preview" class="shrink-0">
@@ -2432,7 +2468,6 @@
             </div>
           </div>
 
-          <!-- Live Profit & Customer Price Preview -->
           <div id="item-margin-preview" class="p-3.5 rounded-xl bg-alabaster border border-sand grid grid-cols-3 gap-2 text-center text-xs"></div>
 
           <div class="flex justify-end gap-2.5 pt-2">
@@ -2442,27 +2477,17 @@
         </form>
       `);
       updateItemMarginPreview();
-      if (isDuplicate) {
-        const sizeInput = document.getElementById('item-size');
-        if (sizeInput) sizeInput.focus();
-      }
     }
 
-    function duplicateInventoryItem(itemId) {
-      openItemModal(null, itemId);
-    }
+    function duplicateInventoryItem(itemId) { openItemModal(null, itemId); }
 
     function onItemCategoryOrPriceChange() {
       const cat = document.getElementById('item-category')?.value || 'Kurtas';
       const sell = Number(document.getElementById('item-sell')?.value) || 0;
       const gstEl = document.getElementById('item-gst');
-      if (gstEl) {
-        gstEl.value = String(getDefaultGstForCategory(cat, sell));
-      }
+      if (gstEl) gstEl.value = String(getDefaultGstForCategory(cat, sell));
       const hsnBadge = document.getElementById('item-hsn-badge');
-      if (hsnBadge) {
-        hsnBadge.innerHTML = 'Auto HSN Code for Bill: <strong>' + escapeHtml(getHsnForCategory(cat)) + '</strong>';
-      }
+      if (hsnBadge) hsnBadge.innerHTML = 'Auto HSN Code for Bill: <strong>' + escapeHtml(getHsnForCategory(cat)) + '</strong>';
       updateItemMarginPreview();
     }
 
@@ -2472,18 +2497,14 @@
       }
       return (
         '<div class="w-16 h-16 rounded-xl bg-white border border-dashed border-sand flex flex-col items-center justify-center text-muted">' +
-          '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>' +
-          '<span class="text-[9px] mt-0.5">No Photo</span>' +
+          '<span class="text-[9px]">No Photo</span>' +
         '</div>'
       );
     }
 
     function encodeImageFileTo4K(file) {
       return new Promise((resolve, reject) => {
-        if (!file || !file.type.startsWith('image/')) {
-          reject(new Error('Invalid image file'));
-          return;
-        }
+        if (!file || !file.type.startsWith('image/')) { reject(new Error('Invalid image file')); return; }
         const reader = new FileReader();
         reader.onerror = () => reject(new Error('Failed to read file'));
         reader.onload = function (e) {
@@ -2493,7 +2514,6 @@
             const targetDims = [3840, 2560, 1920];
             const qualities = [0.95, 0.90, 0.85];
             let bestDataUrl = '';
-
             for (let dIdx = 0; dIdx < targetDims.length; dIdx++) {
               const maxDim = targetDims[dIdx];
               const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
@@ -2504,7 +2524,6 @@
               ctx.imageSmoothingEnabled = true;
               ctx.imageSmoothingQuality = 'high';
               ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
               for (let qIdx = 0; qIdx < qualities.length; qIdx++) {
                 const candidate = canvas.toDataURL('image/jpeg', qualities[qIdx]);
                 bestDataUrl = candidate;
@@ -2551,7 +2570,6 @@
       if (!file) return;
       const item = state.inventory.find(i => i.id === itemId);
       if (!item) return;
-
       try {
         const res = await encodeImageFileTo4K(file);
         item.imageUrl = res.dataUrl;
@@ -2665,12 +2683,8 @@
     }
 
     function renderInventoryView() {
-      const availableSizes = Array.from(new Set(
-        state.inventory.map(i => getItemSizeAndColor(i).size).filter(Boolean)
-      )).sort();
-      const availableColors = Array.from(new Set(
-        state.inventory.map(i => getItemSizeAndColor(i).color).filter(Boolean)
-      )).sort();
+      const availableSizes = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).size).filter(Boolean))).sort();
+      const availableColors = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).color).filter(Boolean))).sort();
 
       const query = invSearch.trim().toLowerCase();
       const filtered = state.inventory.filter(item => {
@@ -2701,45 +2715,29 @@
             </button>
           </div>
 
-          <!-- Type, Size, Colour & Search Filters -->
           <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div class="sm:col-span-5">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Product</label>
-                <input
-                  type="text"
-                  value="${escapeHtml(invSearch)}"
-                  oninput="setInvSearch(this.value)"
-                  placeholder="Search product name..."
-                  class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
-                />
+                <input type="text" value="${escapeHtml(invSearch)}" oninput="setInvSearch(this.value)" placeholder="Search product name..." class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
               </div>
               <div class="sm:col-span-3">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Filter by Type</label>
-                <select
-                  onchange="setInvCategory(this.value)"
-                  class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                >
+                <select onchange="setInvCategory(this.value)" class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                   <option value="All" ${invCategory === 'All' ? 'selected' : ''}>All Types (${state.inventory.length})</option>
                   ${CATEGORIES.map(c => `<option value="${c}" ${invCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
                 </select>
               </div>
               <div class="sm:col-span-2">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Filter by Size</label>
-                <select
-                  onchange="setInvSizeFilter(this.value)"
-                  class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                >
+                <select onchange="setInvSizeFilter(this.value)" class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                   <option value="All" ${invSizeFilter === 'All' ? 'selected' : ''}>All Sizes</option>
                   ${availableSizes.map(sz => `<option value="${escapeHtml(sz)}" ${invSizeFilter === sz ? 'selected' : ''}>${escapeHtml(sz)}</option>`).join('')}
                 </select>
               </div>
               <div class="sm:col-span-2">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Filter by Colour</label>
-                <select
-                  onchange="setInvColorFilter(this.value)"
-                  class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                >
+                <select onchange="setInvColorFilter(this.value)" class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                   <option value="All" ${invColorFilter === 'All' ? 'selected' : ''}>All Colours</option>
                   ${availableColors.map(cl => `<option value="${escapeHtml(cl)}" ${invColorFilter === cl ? 'selected' : ''}>${escapeHtml(cl)}</option>`).join('')}
                 </select>
@@ -2749,10 +2747,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div class="flex flex-wrap gap-1.5">
                 ${['All', ...CATEGORIES].map(cat => `
-                  <button
-                    onclick="setInvCategory('${cat}')"
-                    class="px-3 py-1 rounded-xl text-xs font-semibold transition ${invCategory === cat ? 'bg-burgundy text-white' : 'bg-alabaster text-charcoal hover:bg-blush'}"
-                  >
+                  <button onclick="setInvCategory('${cat}')" class="px-3 py-1 rounded-xl text-xs font-semibold transition ${invCategory === cat ? 'bg-burgundy text-white' : 'bg-alabaster text-charcoal hover:bg-blush'}">
                     ${escapeHtml(cat)}
                   </button>
                 `).join('')}
@@ -2761,7 +2756,6 @@
             </div>
           </div>
 
-          <!-- Inventory Table -->
           <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
             ${filtered.length === 0
               ? `<div class="p-10 text-center text-xs text-muted">No inventory items match the selected Type, Size, or Colour filters.</div>`
@@ -2826,7 +2820,7 @@
                               </div>
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
-                              <button onclick="duplicateInventoryItem('${item.id}')" title="Duplicate with a different size or colour" class="px-2.5 py-1 rounded-lg border border-burgundy/30 bg-blush text-burgundy font-semibold hover:bg-burgundy hover:text-white transition">Duplicate</button>
+                              <button onclick="duplicateInventoryItem('${item.id}')" class="px-2.5 py-1 rounded-lg border border-burgundy/30 bg-blush text-burgundy font-semibold hover:bg-burgundy hover:text-white transition">Duplicate</button>
                               <button onclick="openItemModal('${item.id}')" class="px-2.5 py-1 rounded-lg border border-sand bg-white text-charcoal font-medium hover:bg-alabaster">Edit</button>
                               <button onclick="deleteItem('${item.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
                             </td>
@@ -2845,22 +2839,12 @@
     // =========================================================================
     // BILL HISTORY, WHATSAPP PDF SHARING & 4K TAX INVOICE VIEW / PRINT
     // =========================================================================
-    function setBillsSearch(val) {
-      billsSearch = val;
-      renderCurrentView();
-    }
-
-    function setBillsMonthFilter(val) {
-      billsMonthFilter = val;
-      renderCurrentView();
-    }
-
+    function setBillsSearch(val) { billsSearch = val; renderCurrentView(); }
+    function setBillsMonthFilter(val) { billsMonthFilter = val; renderCurrentView(); }
     function setBillsFyFilter(val) {
       billsFyFilter = val;
       if (val !== 'ALL' && billsMonthFilter !== 'ALL') {
-        if (getFinancialYearKeyFromDate(billsMonthFilter + '-01') !== val) {
-          billsMonthFilter = 'ALL';
-        }
+        if (getFinancialYearKeyFromDate(billsMonthFilter + '-01') !== val) billsMonthFilter = 'ALL';
       }
       renderCurrentView();
     }
@@ -2882,10 +2866,7 @@
         return;
       }
 
-      const label = scopeType === 'MONTH'
-        ? formatMonthLabel(scopeValue)
-        : (scopeType === 'FY' ? 'FY ' + scopeValue : 'All');
-
+      const label = scopeType === 'MONTH' ? formatMonthLabel(scopeValue) : (scopeType === 'FY' ? 'FY ' + scopeValue : 'All');
       showToast(`Preparing ${targetBills.length} customer bill PDFs for ${label}...`);
 
       for (let i = 0; i < targetBills.length; i++) {
@@ -2895,11 +2876,8 @@
           const prefix = scopeType === 'FY' ? `FY_${scopeValue}_` : (scopeType === 'MONTH' ? `${scopeValue}_` : '');
           triggerBlobDownload(pdfBlob, prefix + safeFilename);
           await new Promise(r => setTimeout(r, 320));
-        } catch (err) {
-          console.error('Bulk bill PDF error:', err);
-        }
+        } catch (err) {}
       }
-
       showToast(`Downloaded ${targetBills.length} customer bill PDF(s) for ${label}!`);
     }
 
@@ -2937,18 +2915,7 @@
         margin: [6, 6, 6, 6],
         filename: safeFilename,
         image: { type: 'png', quality: 1.0 },
-        html2canvas: {
-          scale: 4,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-          x: 0,
-          y: 0,
-          scrollX: 0,
-          scrollY: 0,
-          width: 760,
-          windowWidth: 760,
-        },
+        html2canvas: { scale: 4, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', x: 0, y: 0, scrollX: 0, scrollY: 0, width: 760, windowWidth: 760 },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: false },
       };
 
@@ -2976,58 +2943,29 @@
         showToast('Preparing 4K PDF bill for WhatsApp...');
         try {
           const { pdfFile, pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
-
-          // If a customer phone number is provided, download the 4K PDF and open that exact contact's WhatsApp chat directly
           if (phoneParam) {
-            const blobUrl = URL.createObjectURL(pdfBlob);
-            const link = document.createElement('a');
-            link.href = blobUrl;
-            link.download = safeFilename;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-
+            triggerBlobDownload(pdfBlob, safeFilename);
             const encodedNote = encodeURIComponent(shortNote);
             window.open(`https://wa.me/${phoneParam}?text=${encodedNote}`, '_blank', 'noopener');
             showToast('4K PDF saved (' + safeFilename + '). Opening ' + (bill.customerName || bill.customerPhone) + ' in WhatsApp!');
             return;
           }
-
-          // If no customer mobile number was entered, use native share sheet on mobile
           if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-            await navigator.share({
-              files: [pdfFile],
-              title: s.storeName + ' — ' + bill.invoiceNumber,
-              text: shortNote,
-            });
+            await navigator.share({ files: [pdfFile], title: s.storeName + ' — ' + bill.invoiceNumber, text: shortNote });
             showToast('PDF shared!');
             return;
           }
-
-          const blobUrl = URL.createObjectURL(pdfBlob);
-          const link = document.createElement('a');
-          link.href = blobUrl;
-          link.download = safeFilename;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-
-          const encodedNote = encodeURIComponent(shortNote);
-          window.open(`https://wa.me/?text=${encodedNote}`, '_blank', 'noopener');
+          triggerBlobDownload(pdfBlob, safeFilename);
+          window.open(`https://wa.me/?text=${encodeURIComponent(shortNote)}`, '_blank', 'noopener');
           showToast('4K PDF downloaded (' + safeFilename + '). Attach it in WhatsApp!');
           return;
         } catch (err) {
           if (err && err.name === 'AbortError') return;
-          console.error('WhatsApp PDF share error:', err);
         }
       }
 
       const encodedFallback = encodeURIComponent(shortNote);
-      const waFallbackUrl = phoneParam
-        ? `https://wa.me/${phoneParam}?text=${encodedFallback}`
-        : `https://wa.me/?text=${encodedFallback}`;
+      const waFallbackUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encodedFallback}` : `https://wa.me/?text=${encodedFallback}`;
       window.open(waFallbackUrl, '_blank', 'noopener');
     }
 
@@ -3071,63 +3009,35 @@
             </button>
           </div>
 
-          <!-- Financial Year, Month Selector & Search Bar + Bulk PDF Downloads -->
           <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm space-y-3">
             <div class="flex flex-col sm:flex-row gap-3">
               <div class="sm:w-52">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Financial Year</label>
-                <select
-                  onchange="setBillsFyFilter(this.value)"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                >
+                <select onchange="setBillsFyFilter(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                   <option value="ALL" ${billsFyFilter === 'ALL' ? 'selected' : ''}>All Financial Years</option>
-                  ${fyKeys.map(fy => {
-                    const count = state.bills.filter(b => getFinancialYearKeyFromDate(b.createdAt) === fy).length;
-                    return `<option value="${fy}" ${billsFyFilter === fy ? 'selected' : ''}>${escapeHtml(formatFinancialYearLabel(fy))} (${count})</option>`;
-                  }).join('')}
+                  ${fyKeys.map(fy => `<option value="${fy}" ${billsFyFilter === fy ? 'selected' : ''}>${escapeHtml(formatFinancialYearLabel(fy))}</option>`).join('')}
                 </select>
               </div>
               <div class="sm:w-52">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Filter by Month</label>
-                <select
-                  onchange="setBillsMonthFilter(this.value)"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                >
+                <select onchange="setBillsMonthFilter(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                   <option value="ALL" ${billsMonthFilter === 'ALL' ? 'selected' : ''}>All Months (${state.bills.length})</option>
-                  ${monthKeys.map(mk => {
-                    const count = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === mk).length;
-                    return `<option value="${mk}" ${billsMonthFilter === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))} (${count})</option>`;
-                  }).join('')}
+                  ${monthKeys.map(mk => `<option value="${mk}" ${billsMonthFilter === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))}</option>`).join('')}
                 </select>
               </div>
               <div class="flex-1">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Bills</label>
-                <input
-                  type="text"
-                  value="${escapeHtml(billsSearch)}"
-                  oninput="setBillsSearch(this.value)"
-                  placeholder="Search by invoice number, customer name, or mobile..."
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
-                />
+                <input type="text" value="${escapeHtml(billsSearch)}" oninput="setBillsSearch(this.value)" placeholder="Search by invoice number, customer name, or mobile..." class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
               </div>
             </div>
 
-            <!-- Bulk Customer Bill PDF Downloads (Month-wise & FY-wise) -->
             <div class="pt-2.5 border-t border-sand/70 flex flex-wrap items-center justify-between gap-2">
               <span class="text-[11px] font-semibold text-muted">Bulk Download Customer Bill PDFs:</span>
               <div class="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onclick="downloadBulkCustomerBillsPdf('MONTH', '${activeDownloadMonth}')"
-                  class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm"
-                >
+                <button type="button" onclick="downloadBulkCustomerBillsPdf('MONTH', '${activeDownloadMonth}')" class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
                   Download ${escapeHtml(formatMonthLabel(activeDownloadMonth))} PDFs
                 </button>
-                <button
-                  type="button"
-                  onclick="downloadBulkCustomerBillsPdf('FY', '${activeDownloadFy}')"
-                  class="px-3.5 py-1.5 rounded-xl bg-charcoal text-white text-xs font-semibold hover:bg-black transition shadow-sm"
-                >
+                <button type="button" onclick="downloadBulkCustomerBillsPdf('FY', '${activeDownloadFy}')" class="px-3.5 py-1.5 rounded-xl bg-charcoal text-white text-xs font-semibold hover:bg-black transition shadow-sm">
                   Download FY ${escapeHtml(activeDownloadFy)} PDFs
                 </button>
               </div>
@@ -3154,18 +3064,10 @@
                         </p>
                       </div>
                       <div class="flex flex-wrap gap-2 self-start sm:self-auto">
-                        <button
-                          type="button"
-                          onclick="downloadBulkCustomerBillsPdf('MONTH', '${mKey}')"
-                          class="px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition"
-                        >
+                        <button type="button" onclick="downloadBulkCustomerBillsPdf('MONTH', '${mKey}')" class="px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition">
                           Download All ${escapeHtml(formatMonthLabel(mKey))} PDFs
                         </button>
-                        <button
-                          type="button"
-                          onclick="exportMonthlyBillsCsv('${mKey}')"
-                          class="px-3 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal hover:bg-blush hover:text-burgundy transition"
-                        >
+                        <button type="button" onclick="exportMonthlyBillsCsv('${mKey}')" class="px-3 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal hover:bg-blush hover:text-burgundy transition">
                           Excel (.csv)
                         </button>
                       </div>
@@ -3229,7 +3131,6 @@
 
       return `
         <div id="invoice-printable-sheet" style="background:#ffffff;color:#2A2422;font-family:Arial,Helvetica,sans-serif;padding:24px;border:1px solid #F2D8DF;border-radius:14px;box-sizing:border-box;width:100%;">
-          <!-- Header -->
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:2px solid #6B1D35;padding-bottom:16px;">
             <div style="display:flex;align-items:center;gap:12px;">
               <div style="width:56px;height:56px;flex-shrink:0;">
@@ -3250,17 +3151,16 @@
             </div>
           </div>
 
-          <!-- Customer Info -->
           <div style="margin-top:14px;padding:10px 14px;background:#FFF5F7;border-radius:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
             <div>
               <span style="color:#746763;font-size:10px;text-transform:uppercase;letter-spacing:0.06em;">Billed To</span>
               <p style="margin:2px 0 0;font-weight:700;color:#2A2422;">${escapeHtml(bill.customerName || 'Walk-in Customer')}</p>
               ${bill.customerPhone ? `<p style="margin:1px 0 0;font-size:11px;color:#555;">Mobile: ${escapeHtml(bill.customerPhone)}</p>` : ''}
+              ${bill.customerAddress ? `<p style="margin:1px 0 0;font-size:11px;color:#555;">Address: ${escapeHtml(bill.customerAddress)}</p>` : ''}
             </div>
             ${bill.customerGstin && !isTaxFree ? `<div style="text-align:right;"><span style="color:#746763;font-size:10px;text-transform:uppercase;">Customer GSTIN</span><p style="margin:2px 0 0;font-weight:700;">${escapeHtml(bill.customerGstin)}</p></div>` : ''}
           </div>
 
-          <!-- Line Items Table (NO COST PRICE SHOWN) -->
           <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:12px;">
             <thead>
               <tr style="background:#6B1D35;color:#ffffff;text-align:left;">
@@ -3294,7 +3194,6 @@
             </tbody>
           </table>
 
-          <!-- Totals & Bank Details -->
           <div style="margin-top:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;">
             <div style="font-size:11px;color:#555;max-width:300px;line-height:1.5;">
               <p style="margin:0;font-weight:700;color:#2A2422;">Bank Details:</p>
@@ -3331,7 +3230,6 @@
             </div>
           </div>
 
-          <!-- Footer -->
           <div style="margin-top:22px;padding-top:12px;border-top:1px dashed #F2D8DF;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font-size:10px;color:#746763;">
             <p style="margin:0;max-width:380px;line-height:1.4;">${escapeHtml(s.invoiceFooter)}</p>
             <div style="text-align:right;flex-shrink:0;">
@@ -3371,34 +3269,18 @@
 
     function printActiveInvoice() {
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
-      if (!bill) {
-        showToast('No invoice selected to print.', 'error');
-        return;
-      }
+      if (!bill) return;
       const stage = document.getElementById('print-stage');
       if (!stage) return;
       stage.innerHTML = buildInvoiceDocumentHtml(bill);
-
-      requestAnimationFrame(() => {
-        setTimeout(() => {
-          window.print();
-        }, 120);
-      });
+      requestAnimationFrame(() => setTimeout(() => window.print(), 120));
     }
 
     async function downloadInvoicePdf() {
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
-      if (!bill) {
-        showToast('No invoice selected.', 'error');
-        return;
-      }
-
+      if (!bill) return;
       const btn = document.getElementById('btn-save-pdf');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Generating 4K PDF...';
-      }
-
+      if (btn) { btn.disabled = true; btn.textContent = 'Generating 4K PDF...'; }
       const safeFilename = (bill.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
 
       if (typeof html2pdf !== 'undefined') {
@@ -3407,20 +3289,12 @@
           triggerBlobDownload(pdfBlob, safeFilename);
           showToast('Downloaded 4K PDF: ' + safeFilename + '!');
         } catch (err) {
-          console.error('PDF download error:', err);
-          showToast('Opening Print / Save as PDF dialog...');
           printActiveInvoice();
         } finally {
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = 'Save 4K PDF';
-          }
+          if (btn) { btn.disabled = false; btn.textContent = 'Save 4K PDF'; }
         }
       } else {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = 'Save 4K PDF';
-        }
+        if (btn) { btn.disabled = false; btn.textContent = 'Save 4K PDF'; }
         printActiveInvoice();
       }
     }
@@ -3429,17 +3303,13 @@
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
       if (!bill) return;
       const htmlDoc = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtml(bill.invoiceNumber) + '</title></head><body style="max-width:780px;margin:20px auto;padding:12px;">' + buildInvoiceDocumentHtml(bill) + '</body></html>';
-      const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
-      triggerBlobDownload(blob, bill.invoiceNumber + '.html');
+      triggerBlobDownload(new Blob([htmlDoc], { type: 'text/html;charset=utf-8' }), bill.invoiceNumber + '.html');
     }
 
     // =========================================================================
     // CUSTOMER DIRECTORY & REPEAT BUYER HISTORY VIEW
     // =========================================================================
-    function setCustomersSearch(val) {
-      customersSearch = val;
-      renderCurrentView();
-    }
+    function setCustomersSearch(val) { customersSearch = val; renderCurrentView(); }
 
     function getCustomerDirectoryList() {
       if (!state || !Array.isArray(state.bills)) return [];
@@ -3464,15 +3334,11 @@
           });
         }
         const entry = map.get(key);
-        if (rawName && rawName !== 'Walk-in Customer' && entry.name === 'Walk-in Customer') {
-          entry.name = rawName;
-        }
+        if (rawName && rawName !== 'Walk-in Customer' && entry.name === 'Walk-in Customer') entry.name = rawName;
         if (b.customerGstin && !entry.gstin) entry.gstin = b.customerGstin;
         entry.bills.push(b);
         entry.totalSpend += Number(b.grandTotal) || 0;
-        if (new Date(b.createdAt) > new Date(entry.lastVisit)) {
-          entry.lastVisit = b.createdAt;
-        }
+        if (new Date(b.createdAt) > new Date(entry.lastVisit)) entry.lastVisit = b.createdAt;
         (b.items || []).forEach(it => {
           if (it.size) entry.sizesSet.add(it.size);
           if (it.color) entry.colorsSet.add(it.color);
@@ -3492,26 +3358,12 @@
       openModal('Customer History — ' + cust.name, `
         <div class="space-y-4">
           <div class="p-4 rounded-xl bg-alabaster border border-sand grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div>
-              <p class="text-muted">Mobile</p>
-              <p class="font-bold text-charcoal mt-0.5">${escapeHtml(cust.phone || '—')}</p>
-            </div>
-            <div>
-              <p class="text-muted">Total Orders</p>
-              <p class="font-bold text-burgundy mt-0.5">${cust.bills.length} Bills</p>
-            </div>
-            <div>
-              <p class="text-muted">Lifetime Spend</p>
-              <p class="font-bold text-emerald-700 mt-0.5">${formatINR(cust.totalSpend)}</p>
-            </div>
-            <div>
-              <p class="text-muted">Sizes / Preferences</p>
-              <p class="font-semibold text-charcoal mt-0.5 truncate" title="${escapeHtml(sizesList)}">${escapeHtml(sizesList)}</p>
-            </div>
+            <div><p class="text-muted">Mobile</p><p class="font-bold text-charcoal mt-0.5">${escapeHtml(cust.phone || '—')}</p></div>
+            <div><p class="text-muted">Total Orders</p><p class="font-bold text-burgundy mt-0.5">${cust.bills.length} Bills</p></div>
+            <div><p class="text-muted">Lifetime Spend</p><p class="font-bold text-emerald-700 mt-0.5">${formatINR(cust.totalSpend)}</p></div>
+            <div><p class="text-muted">Sizes / Preferences</p><p class="font-semibold text-charcoal mt-0.5 truncate" title="${escapeHtml(sizesList)}">${escapeHtml(sizesList)}</p></div>
           </div>
-
           <p class="text-xs text-muted"><strong>Colours Purchased:</strong> ${escapeHtml(colorsList)}</p>
-
           <div class="space-y-2.5">
             <h4 class="font-serif text-sm font-bold text-charcoal">Past Invoices</h4>
             ${cust.bills.map(b => `
@@ -3533,11 +3385,7 @@
 
     function renderCustomersView() {
       const q = customersSearch.trim().toLowerCase();
-      const customers = getCustomerDirectoryList().filter(c => {
-        return !q ||
-          c.name.toLowerCase().includes(q) ||
-          c.phone.toLowerCase().includes(q);
-      });
+      const customers = getCustomerDirectoryList().filter(c => !q || c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q));
 
       return `
         <div class="space-y-5">
@@ -3545,17 +3393,9 @@
             <h2 class="font-serif text-2xl font-bold text-charcoal">Customer Directory &amp; Repeat Buyer History</h2>
             <p class="text-xs text-muted mt-0.5">Automatically compiled from your bills — view total spend, size/colour preferences, and past orders.</p>
           </div>
-
           <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm">
-            <input
-              type="text"
-              value="${escapeHtml(customersSearch)}"
-              oninput="setCustomersSearch(this.value)"
-              placeholder="Search customer by name or mobile number..."
-              class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm focus:outline-none focus:border-burgundy"
-            />
+            <input type="text" value="${escapeHtml(customersSearch)}" oninput="setCustomersSearch(this.value)" placeholder="Search customer by name or mobile number..." class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm focus:outline-none focus:border-burgundy" />
           </div>
-
           <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
             ${customers.length === 0
               ? `<div class="p-10 text-center text-xs text-muted">No customer records found yet.</div>`
@@ -3581,14 +3421,10 @@
                               <p class="text-[11px] text-muted">${escapeHtml(c.phone || 'No mobile recorded')}</p>
                             </td>
                             <td class="px-4 py-3 text-muted max-w-xs truncate" title="${escapeHtml(prefText)}">${escapeHtml(prefText)}</td>
-                            <td class="px-4 py-3 text-center">
-                              <span class="px-2.5 py-0.5 rounded-full font-bold ${c.bills.length > 1 ? 'bg-blush text-burgundy' : 'bg-alabaster text-charcoal'}">${c.bills.length}</span>
-                            </td>
+                            <td class="px-4 py-3 text-center"><span class="px-2.5 py-0.5 rounded-full font-bold ${c.bills.length > 1 ? 'bg-blush text-burgundy' : 'bg-alabaster text-charcoal'}">${c.bills.length}</span></td>
                             <td class="px-4 py-3 text-right font-bold text-emerald-700">${formatINR(c.totalSpend)}</td>
                             <td class="px-4 py-3 text-right text-muted">${new Date(c.lastVisit).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
-                            <td class="px-4 py-3 text-right">
-                              <button onclick="openCustomerHistoryModal('${escapeHtml(c.key)}')" class="px-3 py-1 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundy-dark">Orders</button>
-                            </td>
+                            <td class="px-4 py-3 text-right"><button onclick="openCustomerHistoryModal('${escapeHtml(c.key)}')" class="px-3 py-1 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundy-dark">Orders</button></td>
                           </tr>
                         `;
                       }).join('')}
@@ -3602,19 +3438,13 @@
     }
 
     // =========================================================================
-    // STORE EXPENSES & OVERHEADS VIEW (TRAVEL, FOOD, STOCK PURCHASE, SPENDER & 10MB PDF UPLOAD)
+    // STORE EXPENSES & OVERHEADS VIEW
     // =========================================================================
-    function setExpensesMonthFilter(val) {
-      expensesMonthFilter = val;
-      renderCurrentView();
-    }
-
+    function setExpensesMonthFilter(val) { expensesMonthFilter = val; renderCurrentView(); }
     function setExpensesFyFilter(val) {
       expensesFyFilter = val;
       if (val !== 'ALL' && expensesMonthFilter !== 'ALL') {
-        if (getFinancialYearKeyFromDate(expensesMonthFilter + '-01') !== val) {
-          expensesMonthFilter = 'ALL';
-        }
+        if (getFinancialYearKeyFromDate(expensesMonthFilter + '-01') !== val) expensesMonthFilter = 'ALL';
       }
       renderCurrentView();
     }
@@ -3664,10 +3494,7 @@
 
     function openExpensePdfModal(expId) {
       const exp = (state.expenses || []).find(e => e.id === expId);
-      if (!exp || !exp.pdfDataUrl) {
-        showToast('No PDF attached to this expense.', 'error');
-        return;
-      }
+      if (!exp || !exp.pdfDataUrl) return;
       openModal('Expense Bill PDF — ' + exp.title, `
         <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-alabaster border border-sand text-xs">
@@ -3690,8 +3517,7 @@
       const exp = (state.expenses || []).find(e => e.id === expId);
       if (!exp || !exp.pdfDataUrl) return;
       const filename = exp.pdfFileName || (exp.title.replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf');
-      const blob = dataUrlToBlob(exp.pdfDataUrl);
-      triggerBlobDownload(blob, filename);
+      triggerBlobDownload(dataUrlToBlob(exp.pdfDataUrl), filename);
     }
 
     async function downloadBulkExpensePdfs(scopeType, scopeValue) {
@@ -3701,23 +3527,17 @@
         if (scopeType === 'FY') return getFinancialYearKeyFromDate(e.date) === scopeValue;
         return true;
       });
-
-      const label = scopeType === 'MONTH'
-        ? formatMonthLabel(scopeValue)
-        : (scopeType === 'FY' ? 'FY ' + scopeValue : 'All');
-
+      const label = scopeType === 'MONTH' ? formatMonthLabel(scopeValue) : (scopeType === 'FY' ? 'FY ' + scopeValue : 'All');
       if (matching.length === 0) {
         showToast(`No uploaded expense bill PDFs found for ${label}.`, 'error');
         return;
       }
-
       showToast(`Downloading ${matching.length} expense bill PDF(s) for ${label}...`);
       for (let i = 0; i < matching.length; i++) {
         const exp = matching[i];
         const baseName = exp.pdfFileName || (exp.title.replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf');
         const prefix = scopeType === 'FY' ? `FY_${scopeValue}_` : (scopeType === 'MONTH' ? `${scopeValue}_` : '');
-        const blob = dataUrlToBlob(exp.pdfDataUrl);
-        triggerBlobDownload(blob, `${prefix}${exp.date}_${baseName}`);
+        triggerBlobDownload(dataUrlToBlob(exp.pdfDataUrl), `${prefix}${exp.date}_${baseName}`);
         await new Promise(r => setTimeout(r, 260));
       }
       showToast(`Downloaded ${matching.length} expense bill PDF(s) for ${label}!`);
@@ -3764,7 +3584,6 @@
             </div>
           </div>
 
-          <!-- PDF Bill Upload Box (Up to 10 MB) -->
           <div class="p-3.5 rounded-xl bg-alabaster border border-sand flex items-center justify-between gap-3">
             <div class="min-w-0">
               <p class="text-xs font-semibold text-charcoal">Upload Bill PDF (Max 10 MB)</p>
@@ -3813,16 +3632,12 @@
     }
 
     function deleteExpense(expId) {
-      showConfirmModal(
-        'Delete Expense Record?',
-        'Are you sure you want to remove this expense entry?',
-        async () => {
-          state.expenses = (state.expenses || []).filter(e => e.id !== expId);
-          await removeExpenseFromCloud(expId);
-          renderCurrentView();
-          showToast('Expense deleted.');
-        }
-      );
+      showConfirmModal('Delete Expense Record?', 'Are you sure you want to remove this expense entry?', async () => {
+        state.expenses = (state.expenses || []).filter(e => e.id !== expId);
+        await removeExpenseFromCloud(expId);
+        renderCurrentView();
+        showToast('Expense deleted.');
+      });
     }
 
     function renderExpensesView() {
@@ -3835,8 +3650,6 @@
         return matchMonth && matchFy;
       });
       const totalExp = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-
-      // Uploaded Expense Bill PDFs matching active filters
       const uploadedPdfExpenses = list.filter(e => Boolean(e.pdfDataUrl));
       const activeDownloadMonth = expensesMonthFilter !== 'ALL' ? expensesMonthFilter : getCurrentMonthKey();
       const activeDownloadFy = expensesFyFilter !== 'ALL' ? expensesFyFilter : getFinancialYearKeyFromDate(new Date());
@@ -3857,20 +3670,14 @@
             <div class="flex flex-wrap gap-3">
               <div class="sm:w-52">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Financial Year</label>
-                <select
-                  onchange="setExpensesFyFilter(this.value)"
-                  class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal"
-                >
+                <select onchange="setExpensesFyFilter(this.value)" class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal">
                   <option value="ALL" ${expensesFyFilter === 'ALL' ? 'selected' : ''}>All Financial Years</option>
                   ${fyKeys.map(fy => `<option value="${fy}" ${expensesFyFilter === fy ? 'selected' : ''}>${escapeHtml(formatFinancialYearLabel(fy))}</option>`).join('')}
                 </select>
               </div>
               <div class="sm:w-52">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Month</label>
-                <select
-                  onchange="setExpensesMonthFilter(this.value)"
-                  class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal"
-                >
+                <select onchange="setExpensesMonthFilter(this.value)" class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal">
                   <option value="ALL" ${expensesMonthFilter === 'ALL' ? 'selected' : ''}>All Months</option>
                   ${monthKeys.map(mk => `<option value="${mk}" ${expensesMonthFilter === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))}</option>`).join('')}
                 </select>
@@ -3882,7 +3689,6 @@
             </div>
           </div>
 
-          <!-- Expenses Table -->
           <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
             ${list.length === 0
               ? `<div class="p-10 text-center text-xs text-muted">No expenses logged for this period.</div>`
@@ -3913,9 +3719,7 @@
                             }
                           </td>
                           <td class="px-4 py-3 text-right font-bold text-rose-700">${formatINR(e.amount)}</td>
-                          <td class="px-4 py-3 text-right">
-                            <button onclick="deleteExpense('${e.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
-                          </td>
+                          <td class="px-4 py-3 text-right"><button onclick="deleteExpense('${e.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button></td>
                         </tr>
                       `).join('')}
                     </tbody>
@@ -3924,7 +3728,6 @@
             }
           </div>
 
-          <!-- Uploaded Bill PDFs List Below Expenses & Overheads Table + Month/FY Bulk Download -->
           <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-3.5">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-sand pb-3">
               <div>
@@ -3932,18 +3735,10 @@
                 <p class="text-[11px] text-muted">All PDF receipts uploaded under Expenses &amp; Overheads — download individually, month-wise, or financial year-wise.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onclick="downloadBulkExpensePdfs('MONTH', '${activeDownloadMonth}')"
-                  class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm"
-                >
+                <button type="button" onclick="downloadBulkExpensePdfs('MONTH', '${activeDownloadMonth}')" class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
                   Download ${escapeHtml(formatMonthLabel(activeDownloadMonth))} PDFs
                 </button>
-                <button
-                  type="button"
-                  onclick="downloadBulkExpensePdfs('FY', '${activeDownloadFy}')"
-                  class="px-3.5 py-1.5 rounded-xl bg-charcoal text-white text-xs font-semibold hover:bg-black transition shadow-sm"
-                >
+                <button type="button" onclick="downloadBulkExpensePdfs('FY', '${activeDownloadFy}')" class="px-3.5 py-1.5 rounded-xl bg-charcoal text-white text-xs font-semibold hover:bg-black transition shadow-sm">
                   Download FY ${escapeHtml(activeDownloadFy)} PDFs
                 </button>
               </div>
@@ -3978,9 +3773,7 @@
     // =========================================================================
     // SETTINGS, GSTR-1 EXPORT, 2026 GST SLAB RULE, FACE ID & SYNC
     // =========================================================================
-    function setExportSelectedMonth(val) {
-      exportSelectedMonth = val;
-    }
+    function setExportSelectedMonth(val) { exportSelectedMonth = val; }
 
     function renderSettingsView() {
       const s = state.settings;
@@ -3988,18 +3781,15 @@
       const bioSupported = isBiometricSupported();
       const hsnMap = { ...DEFAULT_CATEGORY_HSN, ...(s.categoryHsn || {}) };
       const monthKeys = getAvailableMonthKeys();
-      if (!monthKeys.includes(exportSelectedMonth)) {
-        exportSelectedMonth = monthKeys[0] || getCurrentMonthKey();
-      }
+      if (!monthKeys.includes(exportSelectedMonth)) exportSelectedMonth = monthKeys[0] || getCurrentMonthKey();
 
       return `
         <div class="space-y-6 max-w-4xl">
           <div>
             <h2 class="font-serif text-2xl font-bold text-charcoal">Settings, GSTR-1 Reports, Face ID &amp; Sync</h2>
-            <p class="text-xs text-muted mt-0.5">Configure 2026 GST rules, GSTR-1 filing summaries, Face ID unlock, Store PIN, and live sync.</p>
+            <p class="text-xs text-muted mt-0.5">Configure 2026 GST rules, GSTR-1 filing summaries, Face ID unlock, Store PIN, PhonePe UPI ID, and live sync.</p>
           </div>
 
-          <!-- Multi-Device Live Sync Card -->
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="font-serif text-lg font-bold text-charcoal">Multi-Device Live Sync</h3>
@@ -4012,7 +3802,7 @@
                 </button>
               </div>
             </div>
-            <p class="text-xs text-muted">Enter the exact same <strong>Store Sync Code</strong> on your laptop and mobile so stock, photos, expenses, and bills update automatically.</p>
+            <p class="text-xs text-muted">Enter the exact same <strong>Store Sync Code</strong> on your laptop, mobile, and customer storefront so stock, online orders, and bills update automatically.</p>
             <div class="flex flex-col sm:flex-row gap-2.5">
               <input id="settings-sync-code" type="text" value="${escapeHtml(storeSyncCode)}" class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm font-bold uppercase focus:outline-none focus:border-burgundy" />
               <button type="button" onclick="changeStoreSyncCode()" class="px-5 py-2.5 rounded-xl bg-charcoal text-white text-xs sm:text-sm font-semibold hover:bg-black transition">
@@ -4021,7 +3811,6 @@
             </div>
           </div>
 
-          <!-- Monthly Excel / GSTR-1 Reports & Backups -->
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
             <div>
               <h3 class="font-serif text-lg font-bold text-charcoal">GSTR-1 Filing Summary &amp; Monthly Excel Reports</h3>
@@ -4031,11 +3820,7 @@
             <div class="p-4 rounded-xl bg-alabaster border border-sand flex flex-col sm:flex-row sm:items-end gap-3">
               <div class="sm:w-56">
                 <label class="block text-[11px] font-semibold text-charcoal mb-1">Select Month for Export</label>
-                <select
-                  id="export-month-select"
-                  onchange="setExportSelectedMonth(this.value)"
-                  class="w-full px-3.5 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
-                >
+                <select id="export-month-select" onchange="setExportSelectedMonth(this.value)" class="w-full px-3.5 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
                   ${monthKeys.map(mk => `<option value="${mk}" ${exportSelectedMonth === mk ? 'selected' : ''}>${escapeHtml(formatMonthLabel(mk))}</option>`).join('')}
                 </select>
               </div>
@@ -4065,7 +3850,6 @@
             </div>
           </div>
 
-          <!-- Face ID / Biometric + Store PIN Security Card -->
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-5">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-sand">
               <div>
@@ -4101,7 +3885,6 @@
             </div>
           </div>
 
-          <!-- 2026 Apparel GST Slab Auto-Rule & Automatic Category HSN Codes -->
           <form onsubmit="saveHsnSettingsForm(event)" class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
             <div class="flex items-start justify-between gap-4 pb-3 border-b border-sand">
               <div>
@@ -4130,7 +3913,6 @@
             </div>
           </form>
 
-          <!-- Brand Logo Upload -->
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="flex items-center gap-4">
               <div class="shrink-0">${getBrandLogoHtml('w-16 h-16')}</div>
@@ -4148,9 +3930,8 @@
             </div>
           </div>
 
-          <!-- Official Store & GST Details -->
           <form onsubmit="saveSettingsForm(event)" class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
-            <h3 class="font-serif text-lg font-bold text-charcoal">Store, GST &amp; Bank Details (Shown on Tax Invoices)</h3>
+            <h3 class="font-serif text-lg font-bold text-charcoal">Store, GST, UPI &amp; Bank Details (Shown on Invoices &amp; Storefront)</h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label class="block text-xs font-semibold text-charcoal mb-1">Store Name</label>
@@ -4167,6 +3948,14 @@
               <div>
                 <label class="block text-xs font-semibold text-charcoal mb-1">Phone Numbers</label>
                 <input id="set-phone" type="text" value="${escapeHtml(s.phone)}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-charcoal mb-1">PhonePe Merchant UPI ID (Storefront Checkout)</label>
+                <input id="set-upi-id" type="text" value="${escapeHtml(s.upiId || OFFICIAL_DEFAULTS.upiId)}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm font-semibold text-burgundy" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-charcoal mb-1">Merchant Category Code (MCC)</label>
+                <input id="set-mcc" type="text" value="${escapeHtml(s.merchantCategoryCode || '5691')}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm" />
               </div>
               <div class="sm:col-span-2">
                 <label class="block text-xs font-semibold text-charcoal mb-1">Store Address</label>
@@ -4260,6 +4049,8 @@
       state.settings.tagline = document.getElementById('set-tagline').value.trim();
       state.settings.gstin = document.getElementById('set-gstin').value.trim().toUpperCase();
       state.settings.phone = document.getElementById('set-phone').value.trim();
+      state.settings.upiId = document.getElementById('set-upi-id').value.trim() || OFFICIAL_DEFAULTS.upiId;
+      state.settings.merchantCategoryCode = document.getElementById('set-mcc').value.trim() || '5691';
       state.settings.address = document.getElementById('set-address').value.trim();
       state.settings.bankName = document.getElementById('set-bank-name').value.trim();
       state.settings.bankAccount = document.getElementById('set-bank-acc').value.trim();
@@ -4300,12 +4091,7 @@
 
     function exportBackupJson() {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'house_of_akruthi_backup_' + new Date().toISOString().slice(0, 10) + '.json';
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, 'house_of_akruthi_backup_' + new Date().toISOString().slice(0, 10) + '.json');
     }
 
     function importBackupJson(event) {
@@ -4334,44 +4120,23 @@
 
     function downloadExcelCsvFile(rows, filename) {
       const csv = '\uFEFF' + rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename);
     }
 
     function exportGstr1SummaryCsv(monthKey) {
       const targetMonth = monthKey || getCurrentMonthKey();
       const monthBills = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === targetMonth && !b.gstRemoved);
-
       const summaryMap = new Map();
+
       monthBills.forEach(b => {
         const supplyType = (b.customerGstin && b.customerGstin.trim().length >= 15) ? 'B2B (Registered)' : 'B2C (Unregistered)';
         const custGstin = supplyType.startsWith('B2B') ? b.customerGstin.trim().toUpperCase() : 'N/A';
-
         (b.items || []).forEach(it => {
           const hsn = it.hsnCode || getHsnForCategory(it.category);
           const rate = Number(it.gstRate) || 0;
           const key = `${supplyType}|${custGstin}|${hsn}|${rate}`;
           if (!summaryMap.has(key)) {
-            summaryMap.set(key, {
-              supplyType,
-              custGstin,
-              hsn,
-              description: normalizeCategoryName(it.category),
-              rate,
-              qty: 0,
-              taxableValue: 0,
-              cgst: 0,
-              sgst: 0,
-              totalTax: 0,
-              invoiceValue: 0,
-            });
+            summaryMap.set(key, { supplyType, custGstin, hsn, description: normalizeCategoryName(it.category), rate, qty: 0, taxableValue: 0, cgst: 0, sgst: 0, totalTax: 0, invoiceValue: 0 });
           }
           const row = summaryMap.get(key);
           const lineGst = Number(it.lineGst) || 0;
@@ -4384,38 +4149,10 @@
         });
       });
 
-      const rows = [[
-        'Return Period',
-        'Supply Type',
-        'Customer GSTIN',
-        'HSN / SAC Code',
-        'Category Description',
-        'GST Rate (%)',
-        'Total Quantity',
-        'Taxable Value (INR)',
-        'CGST (INR)',
-        'SGST (INR)',
-        'Total GST (INR)',
-        'Total Invoice Value (INR)',
-      ]];
-
+      const rows = [['Return Period', 'Supply Type', 'Customer GSTIN', 'HSN / SAC Code', 'Category Description', 'GST Rate (%)', 'Total Quantity', 'Taxable Value (INR)', 'CGST (INR)', 'SGST (INR)', 'Total GST (INR)', 'Total Invoice Value (INR)']];
       summaryMap.forEach(r => {
-        rows.push([
-          formatMonthLabel(targetMonth),
-          r.supplyType,
-          r.custGstin,
-          r.hsn,
-          r.description,
-          r.rate,
-          r.qty,
-          r.taxableValue.toFixed(2),
-          r.cgst.toFixed(2),
-          r.sgst.toFixed(2),
-          r.totalTax.toFixed(2),
-          r.invoiceValue.toFixed(2),
-        ]);
+        rows.push([formatMonthLabel(targetMonth), r.supplyType, r.custGstin, r.hsn, r.description, r.rate, r.qty, r.taxableValue.toFixed(2), r.cgst.toFixed(2), r.sgst.toFixed(2), r.totalTax.toFixed(2), r.invoiceValue.toFixed(2)]);
       });
-
       downloadExcelCsvFile(rows, 'House_of_Akruthi_GSTR1_Summary_' + targetMonth + '.csv');
       showToast('Downloaded GSTR-1 Ready Summary for ' + formatMonthLabel(targetMonth));
     }
@@ -4423,31 +4160,10 @@
     function exportMonthlyInventoryCsv(monthKey) {
       const targetMonth = monthKey || getCurrentMonthKey();
       const monthBills = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === targetMonth);
-
       const soldByItemId = {};
-      monthBills.forEach(b => {
-        (b.items || []).forEach(it => {
-          soldByItemId[it.itemId] = (soldByItemId[it.itemId] || 0) + (Number(it.qty) || 0);
-        });
-      });
+      monthBills.forEach(b => (b.items || []).forEach(it => { soldByItemId[it.itemId] = (soldByItemId[it.itemId] || 0) + (Number(it.qty) || 0); }));
 
-      const rows = [[
-        'Month',
-        'Date Added',
-        'Product Name',
-        'Type / Category',
-        'HSN',
-        'Size',
-        'Colour',
-        'Cost Price (INR)',
-        'Selling Price Excl GST (INR)',
-        'GST Rate (%)',
-        'Customer Price Incl GST (INR)',
-        'Units Sold in Month',
-        'Current Stock Remaining',
-        'Remaining Stock Cost Value (INR)',
-      ]];
-
+      const rows = [['Month', 'Date Added', 'Product Name', 'Type / Category', 'HSN', 'Size', 'Colour', 'Cost Price (INR)', 'Selling Price Excl GST (INR)', 'GST Rate (%)', 'Customer Price Incl GST (INR)', 'Units Sold in Month', 'Current Stock Remaining', 'Remaining Stock Cost Value (INR)']];
       state.inventory.forEach(i => {
         const normCat = normalizeCategoryName(i.category);
         const sc = getItemSizeAndColor(i);
@@ -4455,24 +4171,8 @@
         const addedDate = i.createdAt ? new Date(i.createdAt).toLocaleDateString('en-IN') : '';
         const soldInMonth = soldByItemId[i.id] || 0;
         const remCostVal = (Number(i.costPrice) || 0) * (Number(i.stock) || 0);
-        rows.push([
-          formatMonthLabel(targetMonth),
-          addedDate,
-          i.name,
-          normCat,
-          i.hsnCode || getHsnForCategory(normCat),
-          sc.size,
-          sc.color,
-          m.cost.toFixed(2),
-          m.sellExcl.toFixed(2),
-          m.rate,
-          m.customerPriceInclGst.toFixed(2),
-          soldInMonth,
-          i.stock,
-          remCostVal.toFixed(2),
-        ]);
+        rows.push([formatMonthLabel(targetMonth), addedDate, i.name, normCat, i.hsnCode || getHsnForCategory(normCat), sc.size, sc.color, m.cost.toFixed(2), m.sellExcl.toFixed(2), m.rate, m.customerPriceInclGst.toFixed(2), soldInMonth, i.stock, remCostVal.toFixed(2)]);
       });
-
       downloadExcelCsvFile(rows, 'House_of_Akruthi_Stock_Inventory_' + targetMonth + '.csv');
       showToast('Downloaded Stock Inventory Excel for ' + formatMonthLabel(targetMonth));
     }
@@ -4480,59 +4180,15 @@
     function exportMonthlyBillsCsv(monthKey) {
       const targetMonth = monthKey || getCurrentMonthKey();
       const monthBills = state.bills.filter(b => getMonthKeyFromDate(b.createdAt) === targetMonth);
-
-      const rows = [[
-        'Month',
-        'Invoice Number',
-        'Date',
-        'Customer Name',
-        'Customer Phone',
-        'Customer GSTIN',
-        'Payment Mode',
-        'GST Status',
-        'Items & HSN',
-        'Taxable Subtotal (INR)',
-        'CGST (INR)',
-        'SGST (INR)',
-        'Total GST Received (INR)',
-        'Discount (INR)',
-        'Grand Total (INR)',
-        'Internal Item Cost (INR)',
-        'Product Profit Excl GST (INR)',
-      ]];
-
+      const rows = [['Month', 'Invoice Number', 'Date', 'Customer Name', 'Customer Phone', 'Customer GSTIN', 'Payment Mode', 'GST Status', 'Items & HSN', 'Taxable Subtotal (INR)', 'CGST (INR)', 'SGST (INR)', 'Total GST Received (INR)', 'Discount (INR)', 'Grand Total (INR)', 'Internal Item Cost (INR)', 'Product Profit Excl GST (INR)']];
       monthBills.forEach(b => {
         const totalGst = Number(b.totalGst) || 0;
         const grandTotal = Number(b.grandTotal) || 0;
         const internalCost = Number(b.internalTotalCost) || 0;
         const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
-        const netProfitExclGst = netRev - internalCost;
-        const itemsSummary = (b.items || []).map(it => {
-          const hsn = it.hsnCode || getHsnForCategory(it.category);
-          return it.name + ' (HSN ' + hsn + ') x' + it.qty;
-        }).join('; ');
-
-        rows.push([
-          formatMonthLabel(targetMonth),
-          b.invoiceNumber,
-          new Date(b.createdAt).toLocaleDateString('en-IN'),
-          b.customerName || 'Walk-in Customer',
-          b.customerPhone || '',
-          b.customerGstin || '',
-          b.paymentMode,
-          b.gstRemoved ? 'GST Removed' : 'GST Applied',
-          itemsSummary,
-          (Number(b.subtotalExclGst) || 0).toFixed(2),
-          (totalGst / 2).toFixed(2),
-          (totalGst / 2).toFixed(2),
-          totalGst.toFixed(2),
-          (Number(b.discount) || 0).toFixed(2),
-          grandTotal.toFixed(2),
-          internalCost.toFixed(2),
-          netProfitExclGst.toFixed(2),
-        ]);
+        const itemsSummary = (b.items || []).map(it => `${it.name} (HSN ${it.hsnCode || getHsnForCategory(it.category)}) x${it.qty}`).join('; ');
+        rows.push([formatMonthLabel(targetMonth), b.invoiceNumber, new Date(b.createdAt).toLocaleDateString('en-IN'), b.customerName || 'Walk-in Customer', b.customerPhone || '', b.customerGstin || '', b.paymentMode, b.gstRemoved ? 'GST Removed' : 'GST Applied', itemsSummary, (Number(b.subtotalExclGst) || 0).toFixed(2), (totalGst / 2).toFixed(2), (totalGst / 2).toFixed(2), totalGst.toFixed(2), (Number(b.discount) || 0).toFixed(2), grandTotal.toFixed(2), internalCost.toFixed(2), (netRev - internalCost).toFixed(2)]);
       });
-
       downloadExcelCsvFile(rows, 'House_of_Akruthi_Bills_' + targetMonth + '.csv');
       showToast('Downloaded Bills Excel for ' + formatMonthLabel(targetMonth));
     }
@@ -4561,17 +4217,20 @@
     function startFreshData() {
       showConfirmModal(
         'Clear All Data & Start Fresh?',
-        'This removes all inventory items, bills, and expenses while keeping your House of Akruthi GST, address, bank details, HSN codes, and PIN intact.',
+        'This removes all inventory items, bills, online orders, and expenses while keeping your House of Akruthi GST, address, bank details, HSN codes, and PIN intact.',
         async () => {
           const oldItems = [...state.inventory];
           const oldBills = [...state.bills];
+          const oldOrders = [...(state.onlineOrders || [])];
           const oldExpenses = [...(state.expenses || [])];
           state.inventory = [];
           state.bills = [];
+          state.onlineOrders = [];
           state.expenses = [];
           cart = [];
           for (const it of oldItems) await removeInventoryItemFromCloud(it.id);
           for (const bl of oldBills) await removeBillFromCloud(bl.id);
+          for (const or of oldOrders) await removeOnlineOrderFromCloud(or.id);
           for (const ex of oldExpenses) await removeExpenseFromCloud(ex.id);
           await pushSettingsToCloud();
           renderCurrentView();
@@ -4584,6 +4243,7 @@
       const demo = createDemoState();
       state.inventory = demo.inventory;
       state.bills = demo.bills;
+      state.onlineOrders = demo.onlineOrders;
       state.expenses = demo.expenses;
       pushFullStateToCloud();
       renderCurrentView();
@@ -4620,6 +4280,12 @@
       setBillsMonthFilter,
       setBillsFyFilter,
       downloadBulkCustomerBillsPdf,
+      setOnlineOrdersSearch,
+      setOnlineOrdersStatusFilter,
+      verifyOnlineOrderAndGenerateBill,
+      markOnlineOrderDispatched,
+      sendOnlineOrderBillAndDispatchWhatsApp,
+      deleteOnlineOrder,
       setCustomersSearch,
       setExpensesMonthFilter,
       setExpensesFyFilter,
