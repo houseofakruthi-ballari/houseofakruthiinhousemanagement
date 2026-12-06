@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>House of Akruthi — Live Cloud Inventory &amp; Billing</title>
   <!-- Brand Favicon matching House of Akruthi Logo -->
-  <link id="hoa-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/200/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='60' fill='%23F29595'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%23FCE27C' stroke-width='1.8'/%3E%3Ctext x='60' y='76' text-anchor='middle' font-family='Georgia,serif' font-size='48' font-weight='500' fill='%23FCE27C'%3EA%3C/text%3E%3C/svg%3E" />
+  <link id="hoa-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='60' fill='%23F29595'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%23FCE27C' stroke-width='1.8'/%3E%3Ctext x='60' y='76' text-anchor='middle' font-family='Georgia,serif' font-size='48' font-weight='500' fill='%23FCE27C'%3EA%3C/text%3E%3C/svg%3E" />
 
   <!-- Google Fonts: Cinzel (Logo Serif), Playfair Display & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,7 +14,7 @@
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- html2pdf.js for direct 4K PDF download -->
+  <!-- html2pdf.js for direct PDF download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
   <script>
@@ -249,6 +249,7 @@
     <div class="bg-white rounded-2xl border border-sand shadow-2xl w-full max-w-md p-6">
       <h3 id="confirm-title" class="font-serif text-lg font-bold text-charcoal">Confirm Action</h3>
       <p id="confirm-message" class="text-sm text-muted mt-2 leading-relaxed"></p>
+      <div id="confirm-extra" class="mt-3 hidden"></div>
       <div class="flex justify-end gap-2.5 mt-6">
         <button id="confirm-cancel-btn" onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl border border-sand text-sm font-medium text-charcoal hover:bg-alabaster transition">Cancel</button>
         <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl bg-burgundy text-white text-sm font-medium hover:bg-burgundy-dark transition">Confirm</button>
@@ -335,7 +336,8 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
     // =========================================================================
     // FIREBASE LIVE SYNC CONFIGURATION (houseofakruthiballari)
@@ -369,7 +371,8 @@
       'Instagram & Marketing Ads',
       'Staff & Miscellaneous',
     ];
-    const MAX_EXPENSE_PDF_BYTES = 10 * 1024 * 1024; // 10 MB limit
+    const MAX_EXPENSE_PDF_BYTES = 10 * 1024 * 1024; // 10 MB limit (uploaded to Firebase Storage)
+    const MAX_INLINE_BASE64_CHARS = 700000; // ~525 KB raw, safely under Firestore's 1 MiB document cap
 
     const DEFAULT_CATEGORY_HSN = {
       'Kurtas': '6206',
@@ -403,6 +406,12 @@
     let state = null;
     let currentView = 'dashboard';
     let cart = [];
+    let billingDraft = {
+      customerName: '',
+      customerPhone: '',
+      customerGstin: '',
+      paymentMode: 'UPI / QR',
+    };
     let billingSearch = '';
     let billingCategory = 'All';
     let billingSizeFilter = 'All';
@@ -423,6 +432,7 @@
 
     let onlineOrdersSearch = '';
     let onlineOrdersStatusFilter = 'ALL';
+    const verifyingOrderIds = new Set();
 
     let customersSearch = '';
     let expensesMonthFilter = getCurrentMonthKey();
@@ -436,6 +446,7 @@
     let storeSyncCode = localStorage.getItem(SYNC_CODE_STORAGE_KEY) || OFFICIAL_DEFAULTS.storeSyncCode;
     let db = null;
     let auth = null;
+    let storage = null;
     let currentUser = null;
     let cloudConnected = false;
     let unsubSettings = null;
@@ -631,15 +642,7 @@
       const customerPriceInclGst = sellExcl + gstAmt;
       const profit = sellExcl - cost;
       const marginPct = sellExcl > 0 ? (profit / sellExcl) * 100 : 0;
-      return {
-        cost,
-        sellExcl,
-        rate,
-        gstAmt,
-        customerPriceInclGst,
-        profit,
-        marginPct,
-      };
+      return { cost, sellExcl, rate, gstAmt, customerPriceInclGst, profit, marginPct };
     }
 
     function createDefaultSettings() {
@@ -680,96 +683,12 @@
       return {
         settings: createDefaultSettings(),
         inventory: [
-          {
-            id: 'inv_1',
-            name: 'Chanderi Silk Embroidered Kurta',
-            category: 'Kurtas',
-            hsnCode: '6206',
-            size: 'M',
-            color: 'Rose Pink',
-            variant: 'M / Rose Pink',
-            costPrice: 680,
-            sellingPrice: 1299,
-            gstRate: 5,
-            stock: 14,
-            imageUrl: '',
-            createdAt: Date.now() - 50000,
-          },
-          {
-            id: 'inv_2',
-            name: 'Mulmul Cotton Block-Print Straight Kurta',
-            category: 'Kurtas',
-            hsnCode: '6206',
-            size: 'L',
-            color: 'Indigo & Ivory',
-            variant: 'L / Indigo & Ivory',
-            costPrice: 420,
-            sellingPrice: 849,
-            gstRate: 5,
-            stock: 6,
-            imageUrl: '',
-            createdAt: Date.now() - 40000,
-          },
-          {
-            id: 'inv_3',
-            name: 'Anarkali Kurta Set with Organza Dupatta',
-            category: 'Kurta Sets',
-            hsnCode: '6204',
-            size: 'M',
-            color: 'Deep Burgundy',
-            variant: 'M / Deep Burgundy',
-            costPrice: 1350,
-            sellingPrice: 2499,
-            gstRate: 5,
-            stock: 8,
-            imageUrl: '',
-            createdAt: Date.now() - 30000,
-          },
-          {
-            id: 'inv_4',
-            name: 'Banarasi Georgette Festive Lehenga Set',
-            category: 'Traditional Wear',
-            hsnCode: '6211',
-            size: 'Free Size',
-            color: 'Emerald Gold',
-            variant: 'Free Size / Emerald Gold',
-            costPrice: 2650,
-            sellingPrice: 4599,
-            gstRate: 18,
-            stock: 4,
-            imageUrl: '',
-            createdAt: Date.now() - 20000,
-          },
-          {
-            id: 'inv_5',
-            name: 'Pearl & Gold Matte Floral Hair Clutch (Large)',
-            category: 'Hair Clutches',
-            hsnCode: '9615',
-            size: 'Large',
-            color: 'Champagne Gold',
-            variant: 'Large / Champagne Gold',
-            costPrice: 65,
-            sellingPrice: 179,
-            gstRate: 12,
-            stock: 28,
-            imageUrl: '',
-            createdAt: Date.now() - 10000,
-          },
-          {
-            id: 'inv_6',
-            name: 'Anti-Tarnish Gold Plated Minimal Snake Chain & Bracelet',
-            category: 'Bracelet & Minimal Chain',
-            hsnCode: '7117',
-            size: 'Adjustable',
-            color: '18K Gold Tone',
-            variant: 'Adjustable / 18K Gold Tone',
-            costPrice: 140,
-            sellingPrice: 349,
-            gstRate: 3,
-            stock: 15,
-            imageUrl: '',
-            createdAt: Date.now() - 5000,
-          },
+          { id: 'inv_1', name: 'Chanderi Silk Embroidered Kurta', category: 'Kurtas', hsnCode: '6206', size: 'M', color: 'Rose Pink', variant: 'M / Rose Pink', costPrice: 680, sellingPrice: 1299, gstRate: 5, stock: 14, imageUrl: '', createdAt: Date.now() - 50000 },
+          { id: 'inv_2', name: 'Mulmul Cotton Block-Print Straight Kurta', category: 'Kurtas', hsnCode: '6206', size: 'L', color: 'Indigo & Ivory', variant: 'L / Indigo & Ivory', costPrice: 420, sellingPrice: 849, gstRate: 5, stock: 6, imageUrl: '', createdAt: Date.now() - 40000 },
+          { id: 'inv_3', name: 'Anarkali Kurta Set with Organza Dupatta', category: 'Kurta Sets', hsnCode: '6204', size: 'M', color: 'Deep Burgundy', variant: 'M / Deep Burgundy', costPrice: 1350, sellingPrice: 2499, gstRate: 5, stock: 8, imageUrl: '', createdAt: Date.now() - 30000 },
+          { id: 'inv_4', name: 'Banarasi Georgette Festive Lehenga Set', category: 'Traditional Wear', hsnCode: '6211', size: 'Free Size', color: 'Emerald Gold', variant: 'Free Size / Emerald Gold', costPrice: 2650, sellingPrice: 4599, gstRate: 18, stock: 4, imageUrl: '', createdAt: Date.now() - 20000 },
+          { id: 'inv_5', name: 'Pearl & Gold Matte Floral Hair Clutch (Large)', category: 'Hair Clutches', hsnCode: '9615', size: 'Large', color: 'Champagne Gold', variant: 'Large / Champagne Gold', costPrice: 65, sellingPrice: 179, gstRate: 12, stock: 28, imageUrl: '', createdAt: Date.now() - 10000 },
+          { id: 'inv_6', name: 'Anti-Tarnish Gold Plated Minimal Snake Chain & Bracelet', category: 'Bracelet & Minimal Chain', hsnCode: '7117', size: 'Adjustable', color: '18K Gold Tone', variant: 'Adjustable / 18K Gold Tone', costPrice: 140, sellingPrice: 349, gstRate: 3, stock: 15, imageUrl: '', createdAt: Date.now() - 5000 },
         ],
         bills: [],
         onlineOrders: [],
@@ -822,13 +741,26 @@
       };
     }
 
+    // Strip large inline Base64 blobs before caching to localStorage so it never exceeds 5 MB quota
     function saveLocalCache() {
       try {
-        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
-          syncCode: storeSyncCode,
-          state: state,
-        }));
-      } catch (e) {}
+        const lightState = {
+          settings: state.settings,
+          inventory: (state.inventory || []).map(i => ({
+            ...i,
+            imageUrl: (i.imageUrl && i.imageUrl.startsWith('data:') && i.imageUrl.length > 100000) ? '' : i.imageUrl,
+          })),
+          bills: state.bills || [],
+          onlineOrders: state.onlineOrders || [],
+          expenses: (state.expenses || []).map(e => ({
+            ...e,
+            pdfDataUrl: (e.pdfDataUrl && e.pdfDataUrl.startsWith('data:') && e.pdfDataUrl.length > 100000) ? '' : e.pdfDataUrl,
+          })),
+        };
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ syncCode: storeSyncCode, state: lightState }));
+      } catch (e) {
+        console.warn('Local cache skipped (storage quota):', e);
+      }
     }
 
     function loadLocalCache() {
@@ -864,11 +796,7 @@
         return { config: SELF_HOSTED_FIREBASE_CONFIG, isSelfHosted: true };
       }
       if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        try {
-          return { config: JSON.parse(__firebase_config), isSelfHosted: false };
-        } catch (e) {
-          return null;
-        }
+        try { return { config: JSON.parse(__firebase_config), isSelfHosted: false }; } catch (e) { return null; }
       }
       return null;
     }
@@ -976,7 +904,7 @@
     }
 
     // =========================================================================
-    // CLOUD LIVE SYNC (FIRESTORE)
+    // CLOUD LIVE SYNC (FIRESTORE + FIREBASE STORAGE)
     // =========================================================================
     async function initCloudSync() {
       const cfgInfo = getActiveFirebaseConfig();
@@ -988,6 +916,7 @@
         const app = initializeApp(cfgInfo.config);
         auth = getAuth(app);
         db = getFirestore(app);
+        storage = getStorage(app);
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           try {
             const cred = await signInWithCustomToken(auth, __initial_auth_token);
@@ -1002,6 +931,7 @@
         }
         attachStoreListeners(storeSyncCode);
       } catch (err) {
+        console.error('Cloud init failed:', err);
         setCloudStatus(false, 'Offline Cache Mode');
       }
     }
@@ -1022,6 +952,52 @@
       };
     }
 
+    // Upload binary Blob/File to Firebase Storage; returns download URL or null if unavailable
+    async function uploadBlobToCloudStorage(folder, filename, blob, contentType) {
+      if (!storage || !currentUser) return null;
+      try {
+        const safeName = `${Date.now()}_${String(filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const path = `hoa_stores/${storeSyncCode}/${folder}/${safeName}`;
+        const fileRef = storageRef(storage, path);
+        await uploadBytes(fileRef, blob, { contentType });
+        return await getDownloadURL(fileRef);
+      } catch (err) {
+        console.warn('Firebase Storage upload unavailable, checking inline fallback:', err);
+        return null;
+      }
+    }
+
+    // Atomically allocate next invoice number via Firestore transaction to prevent duplicates across devices
+    async function allocateNextInvoiceNumber() {
+      const prefix = state.settings.invoicePrefix || 'HOA';
+      if (!db || !currentUser) {
+        const num = Number(state.settings.nextInvoiceNumber) || 1001;
+        state.settings.nextInvoiceNumber = num + 1;
+        saveLocalCache();
+        return `${prefix}-${num}`;
+      }
+      try {
+        const paths = getStorePaths(storeSyncCode);
+        const allocated = await runTransaction(db, async (tx) => {
+          const snap = await tx.get(paths.settingsDoc);
+          const currentNum = snap.exists()
+            ? (Number(snap.data().nextInvoiceNumber) || Number(state.settings.nextInvoiceNumber) || 1001)
+            : (Number(state.settings.nextInvoiceNumber) || 1001);
+          tx.set(paths.settingsDoc, { nextInvoiceNumber: currentNum + 1 }, { merge: true });
+          return currentNum;
+        });
+        state.settings.nextInvoiceNumber = allocated + 1;
+        saveLocalCache();
+        return `${prefix}-${allocated}`;
+      } catch (err) {
+        console.error('Invoice transaction fallback:', err);
+        const num = Number(state.settings.nextInvoiceNumber) || 1001;
+        state.settings.nextInvoiceNumber = num + 1;
+        await pushSettingsToCloud();
+        return `${prefix}-${num}`;
+      }
+    }
+
     async function flushLocalQueuedOnlineOrders(paths) {
       try {
         const raw = localStorage.getItem('hoa_pending_online_orders');
@@ -1030,12 +1006,8 @@
         if (!Array.isArray(queued) || queued.length === 0) return;
 
         for (const ord of queued) {
-          if (!state.onlineOrders.some(o => o.id === ord.id)) {
-            state.onlineOrders.unshift(ord);
-          }
-          if (db && currentUser) {
-            await setDoc(paths.onlineOrdersDoc(ord.id), ord, { merge: true });
-          }
+          if (!state.onlineOrders.some(o => o.id === ord.id)) state.onlineOrders.unshift(ord);
+          if (db && currentUser) await setDoc(paths.onlineOrdersDoc(ord.id), ord, { merge: true });
         }
         localStorage.removeItem('hoa_pending_online_orders');
       } catch (e) {}
@@ -1062,11 +1034,7 @@
           const mergedHsn = { ...DEFAULT_CATEGORY_HSN, ...(incoming.categoryHsn || {}) };
           if (mergedHsn.Kurtis && !mergedHsn.Kurtas) mergedHsn.Kurtas = mergedHsn.Kurtis;
           delete mergedHsn.Kurtis;
-          state.settings = {
-            ...createDefaultSettings(),
-            ...incoming,
-            categoryHsn: mergedHsn,
-          };
+          state.settings = { ...createDefaultSettings(), ...incoming, categoryHsn: mergedHsn };
           saveLocalCache();
           renderBrandLogos();
           updateStoreHeaderText();
@@ -1082,14 +1050,7 @@
           const data = d.data();
           const normCat = normalizeCategoryName(data.category);
           const sc = getItemSizeAndColor(data);
-          items.push({
-            id: d.id,
-            ...data,
-            category: normCat,
-            size: sc.size,
-            color: sc.color,
-            variant: sc.displayVariant,
-          });
+          items.push({ id: d.id, ...data, category: normCat, size: sc.size, color: sc.color, variant: sc.displayVariant });
         });
         items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         state.inventory = items;
@@ -1115,9 +1076,7 @@
         state.onlineOrders = ordersList;
         saveLocalCache();
         updateSidebarBadges();
-        if (currentView === 'online-orders' || currentView === 'dashboard') {
-          renderCurrentView();
-        }
+        if (currentView === 'online-orders' || currentView === 'dashboard') renderCurrentView();
       });
 
       unsubExpenses = onSnapshot(paths.expensesCol, (snap) => {
@@ -1138,56 +1097,119 @@
 
     async function pushSettingsToCloud() {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await setDoc(getStorePaths(storeSyncCode).settingsDoc, state.settings, { merge: true }); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).settingsDoc, state.settings, { merge: true });
+        return true;
+      } catch (e) {
+        console.error('Failed to sync settings:', e);
+        showToast('Cloud sync failed for settings. Check connection.', 'error');
+        return false;
+      }
     }
 
     async function pushInventoryItemToCloud(item) {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await setDoc(getStorePaths(storeSyncCode).inventoryDoc(item.id), item); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).inventoryDoc(item.id), item);
+        return true;
+      } catch (e) {
+        console.error('Failed to sync inventory item:', e);
+        showToast('Could not sync item to cloud (image may be too large).', 'error');
+        return false;
+      }
     }
 
     async function removeInventoryItemFromCloud(itemId) {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await deleteDoc(getStorePaths(storeSyncCode).inventoryDoc(itemId)); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await deleteDoc(getStorePaths(storeSyncCode).inventoryDoc(itemId));
+        return true;
+      } catch (e) {
+        console.error('Failed to delete inventory item:', e);
+        showToast('Cloud delete failed for inventory item.', 'error');
+        return false;
+      }
     }
 
     async function pushBillToCloud(bill) {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await setDoc(getStorePaths(storeSyncCode).billsDoc(bill.id), bill); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).billsDoc(bill.id), bill);
+        return true;
+      } catch (e) {
+        console.error('Failed to sync bill:', e);
+        showToast('Cloud sync failed for bill ' + bill.invoiceNumber, 'error');
+        return false;
+      }
     }
 
     async function removeBillFromCloud(billId) {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await deleteDoc(getStorePaths(storeSyncCode).billsDoc(billId)); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await deleteDoc(getStorePaths(storeSyncCode).billsDoc(billId));
+        return true;
+      } catch (e) {
+        console.error('Failed to delete bill:', e);
+        showToast('Cloud delete failed for bill.', 'error');
+        return false;
+      }
     }
 
     async function pushOnlineOrderToCloud(order) {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await setDoc(getStorePaths(storeSyncCode).onlineOrdersDoc(order.id), order, { merge: true }); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).onlineOrdersDoc(order.id), order, { merge: true });
+        return true;
+      } catch (e) {
+        console.error('Failed to sync online order:', e);
+        showToast('Cloud sync failed for online order.', 'error');
+        return false;
+      }
     }
 
     async function removeOnlineOrderFromCloud(orderId) {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await deleteDoc(getStorePaths(storeSyncCode).onlineOrdersDoc(orderId)); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await deleteDoc(getStorePaths(storeSyncCode).onlineOrdersDoc(orderId));
+        return true;
+      } catch (e) {
+        console.error('Failed to delete online order:', e);
+        showToast('Cloud delete failed for online order.', 'error');
+        return false;
+      }
     }
 
     async function pushExpenseToCloud(expense) {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await setDoc(getStorePaths(storeSyncCode).expensesDoc(expense.id), expense); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).expensesDoc(expense.id), expense);
+        return true;
+      } catch (e) {
+        console.error('Failed to sync expense:', e);
+        showToast('Cloud sync failed for expense (PDF may exceed 1 MB limit if Storage is disabled).', 'error');
+        return false;
+      }
     }
 
     async function removeExpenseFromCloud(expenseId) {
       saveLocalCache();
-      if (!db || !currentUser) return;
-      try { await deleteDoc(getStorePaths(storeSyncCode).expensesDoc(expenseId)); } catch (e) {}
+      if (!db || !currentUser) return true;
+      try {
+        await deleteDoc(getStorePaths(storeSyncCode).expensesDoc(expenseId));
+        return true;
+      } catch (e) {
+        console.error('Failed to delete expense:', e);
+        showToast('Cloud delete failed for expense.', 'error');
+        return false;
+      }
     }
 
     async function pushFullStateToCloud() {
@@ -1200,11 +1222,13 @@
         for (const bill of state.bills) await setDoc(paths.billsDoc(bill.id), bill);
         for (const ord of (state.onlineOrders || [])) await setDoc(paths.onlineOrdersDoc(ord.id), ord);
         for (const exp of (state.expenses || [])) await setDoc(paths.expensesDoc(exp.id), exp);
-      } catch (e) {}
+      } catch (e) {
+        console.error('Full cloud sync error:', e);
+        showToast('Some records failed to sync to cloud.', 'error');
+      }
     }
-
-    // =========================================================================
-    // BRAND LOGO, SIDEBAR & NAVIGATION
+// =========================================================================
+    // BRAND LOGO, SIDEBAR & NAVIGATION (WITH SEARCH FOCUS PRESERVATION)
     // =========================================================================
     function getBrandLogoHtml(sizeClass = 'w-12 h-12', inlineStyle = '') {
       const customUrl = state && state.settings && state.settings.customLogoUrl;
@@ -1296,6 +1320,12 @@
       const container = document.getElementById('main-content');
       if (!container) return;
 
+      // Preserve active input focus & cursor position across re-renders
+      const activeEl = document.activeElement;
+      const activeId = activeEl && container.contains(activeEl) && activeEl.id ? activeEl.id : null;
+      const selStart = activeId && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+      const selEnd = activeId && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
+
       if (currentView === 'dashboard') container.innerHTML = renderDashboardView();
       else if (currentView === 'billing') container.innerHTML = renderBillingView();
       else if (currentView === 'inventory') container.innerHTML = renderInventoryView();
@@ -1304,6 +1334,16 @@
       else if (currentView === 'customers') container.innerHTML = renderCustomersView();
       else if (currentView === 'expenses') container.innerHTML = renderExpensesView();
       else if (currentView === 'settings') container.innerHTML = renderSettingsView();
+
+      if (activeId) {
+        const restored = document.getElementById(activeId);
+        if (restored) {
+          restored.focus({ preventScroll: true });
+          if (selStart !== null && typeof restored.setSelectionRange === 'function') {
+            try { restored.setSelectionRange(selStart, selEnd ?? selStart); } catch (e) {}
+          }
+        }
+      }
     }
 
     function openModal(title, bodyHtml, maxWidthClass = 'max-w-2xl') {
@@ -1322,17 +1362,27 @@
       modal.classList.remove('flex');
     }
 
-    function showConfirmModal(title, message, onConfirm) {
+    function showConfirmModal(title, message, onConfirm, extraHtml = '') {
       document.getElementById('confirm-title').textContent = title;
       document.getElementById('confirm-message').textContent = message;
+      const extraEl = document.getElementById('confirm-extra');
+      if (extraEl) {
+        if (extraHtml) {
+          extraEl.innerHTML = extraHtml;
+          extraEl.classList.remove('hidden');
+        } else {
+          extraEl.innerHTML = '';
+          extraEl.classList.add('hidden');
+        }
+      }
       const modal = document.getElementById('confirm-modal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
 
       const okBtn = document.getElementById('confirm-ok-btn');
       okBtn.onclick = () => {
-        closeConfirmModal();
         if (onConfirm) onConfirm();
+        closeConfirmModal();
       };
     }
 
@@ -1340,6 +1390,11 @@
       const modal = document.getElementById('confirm-modal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
+      const extraEl = document.getElementById('confirm-extra');
+      if (extraEl) {
+        extraEl.innerHTML = '';
+        extraEl.classList.add('hidden');
+      }
     }
 
     function showToast(message, type = 'success') {
@@ -1353,7 +1408,7 @@
       setTimeout(() => {
         el.style.opacity = '0';
         setTimeout(() => el.remove(), 250);
-      }, 2800);
+      }, 3000);
     }
 
     // =========================================================================
@@ -1417,6 +1472,14 @@
       if (input) input.value = '';
     }
 
+    // Reconciled net revenue helper (supports both pre-GST discount bills and legacy post-GST bills)
+    function getBillNetRevenueExclGst(b) {
+      if (b.discountAppliedPreGst) {
+        return Number(b.subtotalExclGst) || 0;
+      }
+      return Math.max(0, (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0));
+    }
+
     // =========================================================================
     // DASHBOARD VIEW
     // =========================================================================
@@ -1433,7 +1496,7 @@
       const totalInternalCost = state.bills.reduce((s, b) => s + (Number(b.internalTotalCost) || 0), 0);
 
       const productNetProfitExclGst = state.bills.reduce((s, b) => {
-        const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
+        const netRev = getBillNetRevenueExclGst(b);
         const cost = Number(b.internalTotalCost) || 0;
         return s + (netRev - cost);
       }, 0);
@@ -1588,7 +1651,7 @@
     }
 
     // =========================================================================
-    // ONLINE ORDERS TAB (VERIFY UPI UTR, GENERATE BILL & DISPATCH WHATSAPP)
+    // ONLINE ORDERS TAB (DOUBLE-CLICK GUARD + ATOMIC INVOICE + SAFE WHATSAPP)
     // =========================================================================
     function setOnlineOrdersSearch(val) {
       onlineOrdersSearch = val;
@@ -1601,6 +1664,7 @@
     }
 
     async function verifyOnlineOrderAndGenerateBill(orderId) {
+      if (verifyingOrderIds.has(orderId)) return;
       const ord = (state.onlineOrders || []).find(o => o.id === orderId);
       if (!ord) return;
 
@@ -1612,69 +1676,75 @@
         }
       }
 
-      const invNum = (state.settings.invoicePrefix || 'HOA') + '-' + (state.settings.nextInvoiceNumber || 1001);
-      let internalTotalCost = 0;
-
-      const billItems = (ord.items || []).map(it => {
-        const invItem = state.inventory.find(i => i.id === it.itemId);
-        const unitCost = invItem ? Math.max(0, Number(invItem.costPrice) || 0) : 0;
-        internalTotalCost += unitCost * (Number(it.qty) || 1);
-        return {
-          itemId: it.itemId,
-          hsnCode: it.hsnCode || getHsnForCategory(it.category),
-          name: it.name,
-          category: normalizeCategoryName(it.category),
-          size: it.size || '',
-          color: it.color || '',
-          variant: it.variant || '',
-          qty: Number(it.qty) || 1,
-          baseUnitSell: Number(it.unitSellPrice) || 0,
-          unitDiscount: 0,
-          unitSellPrice: Number(it.unitSellPrice) || 0,
-          unitCostPrice: unitCost,
-          gstRate: Number(it.gstRate) || 5,
-          lineTaxable: Number(it.lineTaxable) || 0,
-          lineGst: Number(it.lineGst) || 0,
-          lineTotal: Number(it.lineTotal) || 0,
-        };
-      });
-
-      const bill = {
-        id: generateId('bill'),
-        invoiceNumber: invNum,
-        onlineOrderNumber: ord.orderNumber,
-        createdAt: new Date().toISOString(),
-        customerName: ord.customerName || 'Online Customer',
-        customerPhone: ord.customerPhone || '',
-        customerAddress: ord.customerAddress || '',
-        customerGstin: '',
-        paymentMode: `Online UPI (UTR: ${ord.utrNumber || 'Verified'})`,
-        gstRemoved: false,
-        discountType: 'flat',
-        discountValue: 0,
-        discount: 0,
-        items: billItems,
-        subtotalExclGst: Number(ord.subtotalExclGst) || 0,
-        totalGst: Number(ord.totalGst) || 0,
-        grandTotal: Number(ord.grandTotal) || 0,
-        internalTotalCost: Math.round(internalTotalCost * 100) / 100,
-      };
-
-      state.bills.unshift(bill);
-      state.settings.nextInvoiceNumber = (Number(state.settings.nextInvoiceNumber) || 1001) + 1;
-
-      ord.status = 'Verified & Billed';
-      ord.generatedBillId = bill.id;
-      ord.generatedInvoiceNumber = invNum;
-      ord.verifiedAt = new Date().toISOString();
-
-      await pushBillToCloud(bill);
-      await pushSettingsToCloud();
-      await pushOnlineOrderToCloud(ord);
-
+      verifyingOrderIds.add(orderId);
       renderCurrentView();
-      openInvoiceModal(bill.id);
-      showToast(`Payment verified! Tax Invoice ${invNum} created for Order #${ord.orderNumber}.`);
+
+      try {
+        const invNum = await allocateNextInvoiceNumber();
+        let internalTotalCost = 0;
+
+        const billItems = (ord.items || []).map(it => {
+          const invItem = state.inventory.find(i => i.id === it.itemId);
+          const unitCost = invItem ? Math.max(0, Number(invItem.costPrice) || 0) : 0;
+          internalTotalCost += unitCost * (Number(it.qty) || 1);
+          return {
+            itemId: it.itemId,
+            hsnCode: it.hsnCode || getHsnForCategory(it.category),
+            name: it.name,
+            category: normalizeCategoryName(it.category),
+            size: it.size || '',
+            color: it.color || '',
+            variant: it.variant || '',
+            qty: Number(it.qty) || 1,
+            baseUnitSell: Number(it.unitSellPrice) || 0,
+            unitDiscount: 0,
+            unitSellPrice: Number(it.unitSellPrice) || 0,
+            unitCostPrice: unitCost,
+            gstRate: Number(it.gstRate) || 5,
+            lineTaxable: Number(it.lineTaxable) || 0,
+            lineGst: Number(it.lineGst) || 0,
+            lineTotal: Number(it.lineTotal) || 0,
+          };
+        });
+
+        const bill = {
+          id: generateId('bill'),
+          invoiceNumber: invNum,
+          onlineOrderNumber: ord.orderNumber,
+          createdAt: new Date().toISOString(),
+          customerName: ord.customerName || 'Online Customer',
+          customerPhone: ord.customerPhone || '',
+          customerAddress: ord.customerAddress || '',
+          customerGstin: '',
+          paymentMode: `Online UPI (UTR: ${ord.utrNumber || 'Verified'})`,
+          gstRemoved: false,
+          discountAppliedPreGst: true,
+          discountType: 'flat',
+          discountValue: 0,
+          discount: 0,
+          items: billItems,
+          subtotalExclGst: Number(ord.subtotalExclGst) || 0,
+          totalGst: Number(ord.totalGst) || 0,
+          grandTotal: Number(ord.grandTotal) || 0,
+          internalTotalCost: Math.round(internalTotalCost * 100) / 100,
+        };
+
+        state.bills.unshift(bill);
+        ord.status = 'Verified & Billed';
+        ord.generatedBillId = bill.id;
+        ord.generatedInvoiceNumber = invNum;
+        ord.verifiedAt = new Date().toISOString();
+
+        await pushBillToCloud(bill);
+        await pushOnlineOrderToCloud(ord);
+
+        renderCurrentView();
+        openInvoiceModal(bill.id);
+        showToast(`Payment verified! Tax Invoice ${invNum} created for Order #${ord.orderNumber}.`);
+      } finally {
+        verifyingOrderIds.delete(orderId);
+        renderCurrentView();
+      }
     }
 
     async function markOnlineOrderDispatched(orderId) {
@@ -1694,14 +1764,6 @@
       const digits = String(ord.customerPhone || '').replace(/\D/g, '');
       const phoneParam = digits.length === 10 ? '91' + digits : digits;
 
-      const bill = ord.generatedBillId ? state.bills.find(b => b.id === ord.generatedBillId) : null;
-      if (bill && typeof html2pdf !== 'undefined') {
-        try {
-          const { pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
-          triggerBlobDownload(pdfBlob, safeFilename);
-        } catch (e) {}
-      }
-
       const itemsSummary = (ord.items || [])
         .map(it => `• ${it.name}${it.variant ? ' (' + it.variant + ')' : ''} × ${it.qty}`)
         .join('\n');
@@ -1717,7 +1779,20 @@
 
       const encoded = encodeURIComponent(msg);
       const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
-      window.open(waUrl, '_blank', 'noopener');
+
+      // Pre-open tab synchronously on user click so mobile/Safari popup blockers don't block it
+      const waTab = window.open('about:blank', '_blank');
+
+      const bill = ord.generatedBillId ? state.bills.find(b => b.id === ord.generatedBillId) : null;
+      if (bill && typeof html2pdf !== 'undefined') {
+        try {
+          const { pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
+          triggerBlobDownload(pdfBlob, safeFilename);
+        } catch (e) {}
+      }
+
+      if (waTab && !waTab.closed) waTab.location.href = waUrl;
+      else window.location.href = waUrl;
     }
 
     function deleteOnlineOrder(orderId) {
@@ -1768,7 +1843,6 @@
             </div>
           </div>
 
-          <!-- Search & Status Filter -->
           <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm flex flex-col sm:flex-row gap-3">
             <div class="sm:w-64">
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Order Status</label>
@@ -1785,6 +1859,7 @@
             <div class="flex-1">
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Online Orders</label>
               <input
+                id="online-orders-search-input"
                 type="text"
                 value="${escapeHtml(onlineOrdersSearch)}"
                 oninput="setOnlineOrdersSearch(this.value)"
@@ -1803,6 +1878,7 @@
                 ${filtered.map(ord => {
                   const isPending = ord.status === 'Pending Payment Verification';
                   const isDispatched = ord.status === 'Dispatched';
+                  const isVerifying = verifyingOrderIds.has(ord.id);
                   const badgeClass = isPending
                     ? 'bg-amber-100 text-amber-900 border-amber-200'
                     : (isDispatched ? 'bg-emerald-100 text-emerald-900 border-emerald-200' : 'bg-blue-100 text-blue-900 border-blue-200');
@@ -1826,7 +1902,6 @@
                         </div>
                       </div>
 
-                      <!-- Customer & UPI UTR Details -->
                       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                         <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-1">
                           <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Customer &amp; Delivery Address</p>
@@ -1841,7 +1916,6 @@
                         </div>
                       </div>
 
-                      <!-- Ordered Items -->
                       <div class="overflow-x-auto border border-sand rounded-xl">
                         <table class="w-full text-left border-collapse text-xs">
                           <thead>
@@ -1868,14 +1942,13 @@
                         </table>
                       </div>
 
-                      <!-- Action Buttons -->
                       <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
                         ${!ord.generatedBillId
-                          ? `<button type="button" onclick="verifyOnlineOrderAndGenerateBill('${ord.id}')" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-bold hover:bg-burgundy-dark transition shadow-sm">
-                               ✓ Verify Payment &amp; Generate Tax Invoice
+                          ? `<button type="button" ${isVerifying ? 'disabled' : ''} onclick="verifyOnlineOrderAndGenerateBill('${ord.id}')" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-bold hover:bg-burgundy-dark transition shadow-sm ${isVerifying ? 'opacity-60 cursor-wait' : ''}">
+                               ${isVerifying ? 'Generating Invoice...' : '✓ Verify Payment & Generate Tax Invoice'}
                              </button>`
                           : `<button type="button" onclick="openInvoiceModal('${ord.generatedBillId}')" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition">
-                               View / Download 4K Bill (${escapeHtml(ord.generatedInvoiceNumber)})
+                               View / Download PDF (${escapeHtml(ord.generatedInvoiceNumber)})
                              </button>`
                         }
                         <button type="button" onclick="sendOnlineOrderBillAndDispatchWhatsApp('${ord.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition shadow-sm">
@@ -1901,8 +1974,11 @@
     }
 
     // =========================================================================
-    // NEW BILL (TYPE, SIZE, COLOUR & IN-STOCK FILTERS + GST TOGGLE + DISCOUNTS)
+    // NEW BILL (PERSISTED DRAFT + PRE-GST PROPORTIONAL DISCOUNT RECONCILIATION)
     // =========================================================================
+    function updateBillingDraft(field, value) {
+      billingDraft[field] = value;
+    }
     function setBillingSearch(val) { billingSearch = val; renderCurrentView(); }
     function setBillingCategory(cat) { billingCategory = cat; renderCurrentView(); }
     function setBillingSizeFilter(sizeVal) { billingSizeFilter = sizeVal; renderCurrentView(); }
@@ -1965,16 +2041,17 @@
     function clearCart() {
       cart = [];
       billDiscountInputVal = 0;
+      billingDraft = { customerName: '', customerPhone: '', customerGstin: '', paymentMode: 'UPI / QR' };
       renderCurrentView();
     }
 
+    // Allocates bill-level discount proportionally across line items BEFORE GST so GSTR-1 & Profit reconcile
     function getCartSummary() {
-      let subtotalExclGst = 0;
-      let totalGst = 0;
+      let preBillDiscSubtotal = 0;
       let internalTotalCost = 0;
       let totalItemDiscounts = 0;
 
-      const lines = cart.map(c => {
+      const baseLines = cart.map(c => {
         const item = state.inventory.find(i => i.id === c.itemId);
         if (!item) return null;
         const sc = getItemSizeAndColor(item);
@@ -1987,16 +2064,10 @@
           ? Math.min(baseUnitSell, baseUnitSell * (Math.min(100, rawDiscVal) / 100))
           : Math.min(baseUnitSell, rawDiscVal);
 
-        const netUnitSell = Math.max(0, baseUnitSell - unitDiscAmt);
-        const unitGstAmt = netUnitSell * (effectiveGstRate / 100);
-        const unitCustomerPrice = netUnitSell + unitGstAmt;
+        const netUnitSellBeforeBillDisc = Math.max(0, baseUnitSell - unitDiscAmt);
+        const linePreBillDiscTaxable = netUnitSellBeforeBillDisc * c.qty;
 
-        const lineTaxable = netUnitSell * c.qty;
-        const lineGst = unitGstAmt * c.qty;
-        const lineTotal = unitCustomerPrice * c.qty;
-
-        subtotalExclGst += lineTaxable;
-        totalGst += lineGst;
+        preBillDiscSubtotal += linePreBillDiscTaxable;
         totalItemDiscounts += unitDiscAmt * c.qty;
         internalTotalCost += (Math.max(0, Number(item.costPrice) || 0)) * c.qty;
 
@@ -2011,25 +2082,46 @@
           discVal: rawDiscVal,
           baseUnitSell,
           unitDiscount: unitDiscAmt,
-          unitSellPrice: netUnitSell,
-          unitCustomerPrice,
+          netUnitSellBeforeBillDisc,
+          linePreBillDiscTaxable,
           unitCostPrice: Math.max(0, Number(item.costPrice) || 0),
           gstRate: effectiveGstRate,
+        };
+      }).filter(Boolean);
+
+      const computedBillDiscount = billDiscountType === 'percent'
+        ? preBillDiscSubtotal * (Math.min(100, billDiscountInputVal) / 100)
+        : billDiscountInputVal;
+      const appliedDiscount = Math.min(preBillDiscSubtotal, Math.max(0, computedBillDiscount));
+
+      let subtotalExclGst = 0;
+      let totalGst = 0;
+
+      const lines = baseLines.map(l => {
+        const share = preBillDiscSubtotal > 0 ? (l.linePreBillDiscTaxable / preBillDiscSubtotal) : 0;
+        const lineBillDiscount = appliedDiscount * share;
+        const lineTaxable = Math.max(0, l.linePreBillDiscTaxable - lineBillDiscount);
+        const lineGst = lineTaxable * (l.gstRate / 100);
+        const lineTotal = lineTaxable + lineGst;
+
+        subtotalExclGst += lineTaxable;
+        totalGst += lineGst;
+
+        return {
+          ...l,
+          unitSellPrice: l.qty > 0 ? (lineTaxable / l.qty) : l.netUnitSellBeforeBillDisc,
+          lineBillDiscount,
           lineTaxable,
           lineGst,
           lineTotal,
         };
-      }).filter(Boolean);
+      });
 
-      const rawTotal = subtotalExclGst + totalGst;
-      const computedBillDiscount = billDiscountType === 'percent'
-        ? rawTotal * (Math.min(100, billDiscountInputVal) / 100)
-        : billDiscountInputVal;
-      const appliedDiscount = Math.min(rawTotal, Math.max(0, computedBillDiscount));
-      const grandTotal = Math.max(0, rawTotal - appliedDiscount);
+      const grandTotal = Math.max(0, subtotalExclGst + totalGst);
 
       return {
         lines,
+        preBillDiscSubtotal,
         subtotalExclGst,
         totalGst,
         totalItemDiscounts,
@@ -2058,12 +2150,12 @@
       }
 
       const summary = getCartSummary();
-      const customerName = (document.getElementById('bill-cust-name')?.value || '').trim() || 'Walk-in Customer';
-      const customerPhone = (document.getElementById('bill-cust-phone')?.value || '').trim();
-      const customerGstin = (document.getElementById('bill-cust-gstin')?.value || '').trim().toUpperCase();
-      const paymentMode = document.getElementById('bill-payment-mode')?.value || 'UPI / QR';
+      const customerName = (billingDraft.customerName || '').trim() || 'Walk-in Customer';
+      const customerPhone = (billingDraft.customerPhone || '').trim();
+      const customerGstin = (billingDraft.customerGstin || '').trim().toUpperCase();
+      const paymentMode = billingDraft.paymentMode || 'UPI / QR';
 
-      const invNum = (state.settings.invoicePrefix || 'HOA') + '-' + (state.settings.nextInvoiceNumber || 1001);
+      const invNum = await allocateNextInvoiceNumber();
       const bill = {
         id: generateId('bill'),
         invoiceNumber: invNum,
@@ -2073,6 +2165,7 @@
         customerGstin,
         paymentMode,
         gstRemoved: removeGstOnBill,
+        discountAppliedPreGst: true,
         discountType: billDiscountType,
         discountValue: billDiscountInputVal,
         discount: summary.appliedDiscount,
@@ -2109,12 +2202,11 @@
       }
 
       state.bills.unshift(bill);
-      state.settings.nextInvoiceNumber = (Number(state.settings.nextInvoiceNumber) || 1001) + 1;
       cart = [];
       billDiscountInputVal = 0;
+      billingDraft = { customerName: '', customerPhone: '', customerGstin: '', paymentMode: 'UPI / QR' };
 
       await pushBillToCloud(bill);
-      await pushSettingsToCloud();
 
       renderCurrentView();
       openInvoiceModal(bill.id);
@@ -2163,7 +2255,7 @@
               <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <div class="sm:col-span-5">
                   <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Product</label>
-                  <input type="text" value="${escapeHtml(billingSearch)}" oninput="setBillingSearch(this.value)" placeholder="Search name, size, colour..." class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
+                  <input id="billing-search-input" type="text" value="${escapeHtml(billingSearch)}" oninput="setBillingSearch(this.value)" placeholder="Search name, size, colour..." class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
                 </div>
                 <div class="sm:col-span-3">
                   <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Type</label>
@@ -2265,14 +2357,14 @@
               </label>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input id="bill-cust-name" type="text" placeholder="Customer Name (Optional)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy" />
-                <input id="bill-cust-phone" type="tel" placeholder="WhatsApp / Mobile Number" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy" />
-                <input id="bill-cust-gstin" type="text" placeholder="Customer GSTIN (Optional)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs uppercase focus:outline-none focus:border-burgundy" />
-                <select id="bill-payment-mode" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy">
-                  <option value="UPI / QR">UPI / QR</option>
-                  <option value="Cash">Cash</option>
-                  <option value="Card">Card</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
+                <input id="bill-cust-name" type="text" value="${escapeHtml(billingDraft.customerName)}" oninput="updateBillingDraft('customerName', this.value)" placeholder="Customer Name (Optional)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy" />
+                <input id="bill-cust-phone" type="tel" value="${escapeHtml(billingDraft.customerPhone)}" oninput="updateBillingDraft('customerPhone', this.value)" placeholder="WhatsApp / Mobile Number" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy" />
+                <input id="bill-cust-gstin" type="text" value="${escapeHtml(billingDraft.customerGstin)}" oninput="updateBillingDraft('customerGstin', this.value)" placeholder="Customer GSTIN (Optional)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs uppercase focus:outline-none focus:border-burgundy" />
+                <select id="bill-payment-mode" onchange="updateBillingDraft('paymentMode', this.value)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy">
+                  <option value="UPI / QR" ${billingDraft.paymentMode === 'UPI / QR' ? 'selected' : ''}>UPI / QR</option>
+                  <option value="Cash" ${billingDraft.paymentMode === 'Cash' ? 'selected' : ''}>Cash</option>
+                  <option value="Card" ${billingDraft.paymentMode === 'Card' ? 'selected' : ''}>Card</option>
+                  <option value="Bank Transfer" ${billingDraft.paymentMode === 'Bank Transfer' ? 'selected' : ''}>Bank Transfer</option>
                 </select>
               </div>
 
@@ -2314,16 +2406,8 @@
               }
 
               <div class="border-t border-sand pt-3 space-y-2 text-xs">
-                <div class="flex justify-between text-muted">
-                  <span>Taxable Subtotal ${removeGstOnBill ? '(No GST)' : '(Excl. GST)'}</span>
-                  <span id="pos-subtotal-val" class="font-medium text-charcoal">${formatINR(summary.subtotalExclGst)}</span>
-                </div>
-                <div class="flex justify-between text-muted">
-                  <span>Total GST ${removeGstOnBill ? '(Removed)' : '(CGST + SGST)'}</span>
-                  <span id="pos-gst-val" class="font-medium text-charcoal">${formatINR(summary.totalGst)}</span>
-                </div>
                 <div class="flex items-center justify-between gap-2 text-muted">
-                  <span>Bill Discount:</span>
+                  <span>Bill Discount (Pre-GST):</span>
                   <div class="flex items-center gap-1.5">
                     <div class="inline-flex rounded-lg border border-sand overflow-hidden bg-alabaster">
                       <button type="button" onclick="setBillDiscountType('flat'); renderCurrentView();" class="px-2 py-1 text-[11px] font-bold ${billDiscountType === 'flat' ? 'bg-burgundy text-white' : 'text-charcoal'}">₹</button>
@@ -2335,6 +2419,14 @@
                 <div class="flex justify-between text-[11px] text-emerald-700">
                   <span>Applied Bill Discount</span>
                   <span id="pos-disc-computed-val" class="font-semibold">- ${formatINR(summary.appliedDiscount)}</span>
+                </div>
+                <div class="flex justify-between text-muted">
+                  <span>Taxable Subtotal ${removeGstOnBill ? '(No GST)' : '(After Discount)'}</span>
+                  <span id="pos-subtotal-val" class="font-medium text-charcoal">${formatINR(summary.subtotalExclGst)}</span>
+                </div>
+                <div class="flex justify-between text-muted">
+                  <span>Total GST ${removeGstOnBill ? '(Removed)' : '(CGST + SGST)'}</span>
+                  <span id="pos-gst-val" class="font-medium text-charcoal">${formatINR(summary.totalGst)}</span>
                 </div>
                 <div class="flex justify-between items-center pt-2 border-t border-sand text-base font-bold text-burgundy">
                   <span>Grand Total</span>
@@ -2352,7 +2444,7 @@
     }
 
     // =========================================================================
-    // INVENTORY & PRICING VIEW
+    // INVENTORY & PRICING VIEW (WITH FIREBASE STORAGE 4K IMAGE UPLOAD)
     // =========================================================================
     function setInvSearch(val) { invSearch = val; renderCurrentView(); }
     function setInvCategory(cat) { invCategory = cat; renderCurrentView(); }
@@ -2396,7 +2488,7 @@
         <form onsubmit="saveItemForm(event, '${isEdit ? sourceItem.id : ''}')" class="space-y-4">
           ${isDuplicate ? `
             <div class="p-3 rounded-xl bg-blush border border-burgundy/20 text-xs text-burgundy font-medium">
-              Copied details &amp; 4K photo from <strong>${escapeHtml(sourceItem.name)}</strong>. Enter the new <strong>Size</strong>, <strong>Colour</strong>, and stock quantity below.
+              Copied details &amp; photo from <strong>${escapeHtml(sourceItem.name)}</strong>. Enter the new <strong>Size</strong>, <strong>Colour</strong>, and stock quantity below.
             </div>
           ` : ''}
 
@@ -2406,13 +2498,13 @@
                 ${renderItemImagePreviewHtml(pendingItemImage)}
               </div>
               <div class="min-w-0">
-                <p class="text-xs font-semibold text-charcoal">True 4K Ultra-HD Photo (Aspect-Ratio Preserved)</p>
-                <p class="text-[11px] text-muted leading-snug mt-0.5">Full un-cropped 3840px framing synced across laptop &amp; phone.</p>
+                <p class="text-xs font-semibold text-charcoal">HD Product Photo (Aspect-Ratio Preserved)</p>
+                <p class="text-[11px] text-muted leading-snug mt-0.5">Uploaded to Firebase Storage (or compressed safely) for fast multi-device sync.</p>
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <label class="cursor-pointer px-3 py-2 rounded-xl bg-white border border-sand text-xs font-semibold text-burgundy hover:bg-blush transition shadow-sm">
-                ${pendingItemImage ? 'Change' : '+ Add 4K Photo'}
+                ${pendingItemImage ? 'Change' : '+ Add Photo'}
                 <input type="file" accept="image/*" class="hidden" onchange="handleItemImageUpload(event)" />
               </label>
               <button type="button" id="item-image-clear-btn" onclick="clearItemImage()" class="${pendingItemImage ? '' : 'hidden'} px-2.5 py-2 rounded-xl text-xs font-medium text-red-700 hover:bg-red-50 transition">
@@ -2502,7 +2594,7 @@
       );
     }
 
-    function encodeImageFileTo4K(file) {
+    function encodeImageFileToSafeDataUrl(file) {
       return new Promise((resolve, reject) => {
         if (!file || !file.type.startsWith('image/')) { reject(new Error('Invalid image file')); return; }
         const reader = new FileReader();
@@ -2511,11 +2603,12 @@
           const img = new Image();
           img.onerror = () => reject(new Error('Failed to decode image'));
           img.onload = function () {
-            const targetDims = [3840, 2560, 1920];
-            const qualities = [0.95, 0.90, 0.85];
+            const targetDims = [2560, 1920, 1280, 960];
+            const qualities = [0.90, 0.82, 0.72];
             let bestDataUrl = '';
-            for (let dIdx = 0; dIdx < targetDims.length; dIdx++) {
-              const maxDim = targetDims[dIdx];
+            let bestW = img.width;
+            let bestH = img.height;
+            for (const maxDim of targetDims) {
               const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
               const canvas = document.createElement('canvas');
               canvas.width = Math.round(img.width * scale);
@@ -2524,16 +2617,18 @@
               ctx.imageSmoothingEnabled = true;
               ctx.imageSmoothingQuality = 'high';
               ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              for (let qIdx = 0; qIdx < qualities.length; qIdx++) {
-                const candidate = canvas.toDataURL('image/jpeg', qualities[qIdx]);
+              for (const q of qualities) {
+                const candidate = canvas.toDataURL('image/jpeg', q);
                 bestDataUrl = candidate;
-                if (candidate.length < 880000) {
-                  resolve({ dataUrl: candidate, width: canvas.width, height: canvas.height });
+                bestW = canvas.width;
+                bestH = canvas.height;
+                if (candidate.length < MAX_INLINE_BASE64_CHARS) {
+                  resolve({ dataUrl: candidate, width: bestW, height: bestH });
                   return;
                 }
               }
             }
-            resolve({ dataUrl: bestDataUrl, width: img.width, height: img.height });
+            resolve({ dataUrl: bestDataUrl, width: bestW, height: bestH });
           };
           img.src = e.target.result;
         };
@@ -2541,17 +2636,27 @@
       });
     }
 
+    async function processProductImageUpload(file) {
+      // First try uploading original high-res image to Firebase Storage
+      const cloudUrl = await uploadBlobToCloudStorage('inventory_photos', file.name || 'product.jpg', file, file.type || 'image/jpeg');
+      if (cloudUrl) return { url: cloudUrl, viaCloud: true };
+      // Fallback: compress safely under Firestore's 1 MiB document limit
+      const res = await encodeImageFileToSafeDataUrl(file);
+      return { url: res.dataUrl, viaCloud: false, width: res.width, height: res.height };
+    }
+
     async function handleItemImageUpload(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
+      showToast('Uploading product photo...');
       try {
-        const res = await encodeImageFileTo4K(file);
-        pendingItemImage = res.dataUrl;
+        const res = await processProductImageUpload(file);
+        pendingItemImage = res.url;
         const previewEl = document.getElementById('item-image-preview');
         const clearBtn = document.getElementById('item-image-clear-btn');
         if (previewEl) previewEl.innerHTML = renderItemImagePreviewHtml(pendingItemImage);
         if (clearBtn) clearBtn.classList.remove('hidden');
-        showToast('4K Ultra-HD photo ready (' + res.width + '×' + res.height + 'px)!');
+        showToast(res.viaCloud ? 'Full-res photo uploaded to Cloud Storage!' : `Photo ready (${res.width}×${res.height}px)!`);
       } catch (err) {
         showToast('Please select a valid image file.', 'error');
       }
@@ -2570,13 +2675,14 @@
       if (!file) return;
       const item = state.inventory.find(i => i.id === itemId);
       if (!item) return;
+      showToast('Updating product photo...');
       try {
-        const res = await encodeImageFileTo4K(file);
-        item.imageUrl = res.dataUrl;
+        const res = await processProductImageUpload(file);
+        item.imageUrl = res.url;
         await pushInventoryItemToCloud(item);
         renderCurrentView();
         previewProductImage(itemId);
-        showToast('Upgraded photo to 4K (' + res.width + '×' + res.height + 'px)!');
+        showToast(res.viaCloud ? 'Full-res photo saved to Cloud Storage!' : `Updated photo (${res.width}×${res.height}px)!`);
       } catch (err) {
         showToast('Could not process image file.', 'error');
       }
@@ -2597,7 +2703,7 @@
             <p class="text-xs text-muted mt-0.5">${escapeHtml(normalizeCategoryName(item.category))} • HSN ${escapeHtml(hsn)} • ${formatINRCompact(item.sellingPrice)} (Excl. GST)</p>
           </div>
           <label class="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
-            <span>Replace with 4K Photo</span>
+            <span>Replace Photo</span>
             <input type="file" accept="image/*" class="hidden" onchange="replaceItemImageDirectly(event, '${item.id}')" />
           </label>
         </div>
@@ -2660,10 +2766,10 @@
         state.inventory.unshift(payload);
       }
 
-      await pushInventoryItemToCloud(payload);
+      const ok = await pushInventoryItemToCloud(payload);
       closeModal();
       renderCurrentView();
-      showToast(existingId ? 'Inventory item updated!' : 'New item added & synced!');
+      if (ok) showToast(existingId ? 'Inventory item updated!' : 'New item added & synced!');
     }
 
     function deleteItem(itemId) {
@@ -2708,7 +2814,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">Inventory &amp; Internal Pricing</h2>
-              <p class="text-xs text-muted mt-0.5">Filter stock by Type, Size, and Colour. Click any product image to view or upgrade to 4K HD.</p>
+              <p class="text-xs text-muted mt-0.5">Filter stock by Type, Size, and Colour. Click any product image to view or replace.</p>
             </div>
             <button onclick="openItemModal()" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm self-start sm:self-auto">
               + Add New Item
@@ -2719,7 +2825,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div class="sm:col-span-5">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Product</label>
-                <input type="text" value="${escapeHtml(invSearch)}" oninput="setInvSearch(this.value)" placeholder="Search product name..." class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
+                <input id="inv-search-input" type="text" value="${escapeHtml(invSearch)}" oninput="setInvSearch(this.value)" placeholder="Search product name..." class="w-full px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
               </div>
               <div class="sm:col-span-3">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Filter by Type</label>
@@ -2784,7 +2890,7 @@
                             <td class="px-4 py-3">
                               <div class="flex items-center gap-3">
                                 ${item.imageUrl
-                                  ? `<button type="button" onclick="previewProductImage('${item.id}')" title="View 4K HD Photo" class="shrink-0 focus:outline-none">
+                                  ? `<button type="button" onclick="previewProductImage('${item.id}')" title="View Photo" class="shrink-0 focus:outline-none">
                                        <img src="${item.imageUrl}" alt="${escapeHtml(item.name)}" class="w-14 h-14 rounded-xl object-contain bg-white p-0.5 border border-sand hover:ring-2 hover:ring-burgundy/40 transition" />
                                      </button>`
                                   : `<div class="w-14 h-14 rounded-xl bg-alabaster border border-sand flex items-center justify-center text-[10px] font-bold text-muted uppercase shrink-0">${escapeHtml(normCat.slice(0, 2))}</div>`
@@ -2835,9 +2941,8 @@
         </div>
       `;
     }
-
-    // =========================================================================
-    // BILL HISTORY, WHATSAPP PDF SHARING & 4K TAX INVOICE VIEW / PRINT
+// =========================================================================
+    // BILL HISTORY, WHATSAPP PDF SHARING & TAX INVOICE VIEW / PRINT
     // =========================================================================
     function setBillsSearch(val) { billsSearch = val; renderCurrentView(); }
     function setBillsMonthFilter(val) { billsMonthFilter = val; renderCurrentView(); }
@@ -2875,7 +2980,7 @@
           const { pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
           const prefix = scopeType === 'FY' ? `FY_${scopeValue}_` : (scopeType === 'MONTH' ? `${scopeValue}_` : '');
           triggerBlobDownload(pdfBlob, prefix + safeFilename);
-          await new Promise(r => setTimeout(r, 320));
+          await new Promise(r => setTimeout(r, 400));
         } catch (err) {}
       }
       showToast(`Downloaded ${targetBills.length} customer bill PDF(s) for ${label}!`);
@@ -2884,18 +2989,36 @@
     function deleteBill(billId) {
       const bill = state.bills.find(b => b.id === billId);
       if (!bill) return;
+      const restoreCheckboxHtml = `
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-alabaster border border-sand text-xs text-charcoal cursor-pointer select-none">
+          <input id="confirm-restore-stock" type="checkbox" checked class="w-4 h-4 accent-burgundy rounded cursor-pointer" />
+          <span><strong>Restore deducted stock</strong> back to Inventory (${(bill.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0)} units)</span>
+        </label>
+      `;
       showConfirmModal(
         'Delete Invoice ' + bill.invoiceNumber + '?',
         'Are you sure you want to delete this invoice record?',
         async () => {
+          const shouldRestore = Boolean(document.getElementById('confirm-restore-stock')?.checked);
+          if (shouldRestore && Array.isArray(bill.items)) {
+            for (const line of bill.items) {
+              const invItem = state.inventory.find(i => i.id === line.itemId);
+              if (invItem) {
+                invItem.stock = (Number(invItem.stock) || 0) + (Number(line.qty) || 0);
+                await pushInventoryItemToCloud(invItem);
+              }
+            }
+          }
           state.bills = state.bills.filter(b => b.id !== billId);
           await removeBillFromCloud(billId);
           renderCurrentView();
-          showToast('Invoice deleted.');
-        }
+          showToast(shouldRestore ? 'Invoice deleted & stock restored.' : 'Invoice deleted.');
+        },
+        restoreCheckboxHtml
       );
     }
 
+    // Scale 2 keeps A4 PDFs crisp (~200+ DPI) while preventing mobile Safari/Chrome canvas memory crashes
     async function generateInvoicePdfFile(bill) {
       const safeFilename = (bill.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
       const wrapper = document.createElement('div');
@@ -2914,9 +3037,9 @@
       const opt = {
         margin: [6, 6, 6, 6],
         filename: safeFilename,
-        image: { type: 'png', quality: 1.0 },
-        html2canvas: { scale: 4, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', x: 0, y: 0, scrollX: 0, scrollY: 0, width: 760, windowWidth: 760 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: false },
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', x: 0, y: 0, scrollX: 0, scrollY: 0, width: 760, windowWidth: 760 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true },
       };
 
       try {
@@ -2938,16 +3061,21 @@
       const shortNote =
         `Namaste ${bill.customerName || 'Valued Customer'}! 🙏\n` +
         `Please find your *${s.storeName}* invoice *#${bill.invoiceNumber}* (${formatINR(bill.grandTotal)}) attached as a PDF. ✨`;
+      const encodedNote = encodeURIComponent(shortNote);
+      const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encodedNote}` : `https://wa.me/?text=${encodedNote}`;
+
+      // Pre-open tab synchronously on user click so popup blockers don't block WhatsApp after async PDF generation
+      const waTab = phoneParam ? window.open('about:blank', '_blank') : null;
 
       if (typeof html2pdf !== 'undefined') {
-        showToast('Preparing 4K PDF bill for WhatsApp...');
+        showToast('Preparing PDF bill for WhatsApp...');
         try {
           const { pdfFile, pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
           if (phoneParam) {
             triggerBlobDownload(pdfBlob, safeFilename);
-            const encodedNote = encodeURIComponent(shortNote);
-            window.open(`https://wa.me/${phoneParam}?text=${encodedNote}`, '_blank', 'noopener');
-            showToast('4K PDF saved (' + safeFilename + '). Opening ' + (bill.customerName || bill.customerPhone) + ' in WhatsApp!');
+            if (waTab && !waTab.closed) waTab.location.href = waUrl;
+            else window.location.href = waUrl;
+            showToast('PDF saved (' + safeFilename + '). Opening ' + (bill.customerName || bill.customerPhone) + ' in WhatsApp!');
             return;
           }
           if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
@@ -2956,17 +3084,17 @@
             return;
           }
           triggerBlobDownload(pdfBlob, safeFilename);
-          window.open(`https://wa.me/?text=${encodeURIComponent(shortNote)}`, '_blank', 'noopener');
-          showToast('4K PDF downloaded (' + safeFilename + '). Attach it in WhatsApp!');
+          window.open(waUrl, '_blank', 'noopener');
+          showToast('PDF downloaded (' + safeFilename + '). Attach it in WhatsApp!');
           return;
         } catch (err) {
+          if (waTab && !waTab.closed) waTab.close();
           if (err && err.name === 'AbortError') return;
         }
       }
 
-      const encodedFallback = encodeURIComponent(shortNote);
-      const waFallbackUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encodedFallback}` : `https://wa.me/?text=${encodedFallback}`;
-      window.open(waFallbackUrl, '_blank', 'noopener');
+      if (waTab && !waTab.closed) waTab.location.href = waUrl;
+      else window.open(waUrl, '_blank', 'noopener');
     }
 
     function renderBillsView() {
@@ -3002,7 +3130,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">Monthly &amp; Financial Year Bill History</h2>
-              <p class="text-xs text-muted mt-0.5">Filter by Financial Year or Month, share 4K PDFs on WhatsApp, or batch-download customer bill PDFs.</p>
+              <p class="text-xs text-muted mt-0.5">Filter by Financial Year or Month, share PDFs on WhatsApp, or batch-download customer bill PDFs.</p>
             </div>
             <button onclick="switchView('billing')" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm self-start sm:self-auto">
               + New Bill
@@ -3027,7 +3155,7 @@
               </div>
               <div class="flex-1">
                 <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Bills</label>
-                <input type="text" value="${escapeHtml(billsSearch)}" oninput="setBillsSearch(this.value)" placeholder="Search by invoice number, customer name, or mobile..." class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
+                <input id="bills-search-input" type="text" value="${escapeHtml(billsSearch)}" oninput="setBillsSearch(this.value)" placeholder="Search by invoice number, customer name, or mobile..." class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
               </div>
             </div>
 
@@ -3049,10 +3177,7 @@
             : sortedGroups.map(([mKey, monthBills]) => {
                 const mSales = monthBills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0);
                 const mGst = monthBills.reduce((s, b) => s + (Number(b.totalGst) || 0), 0);
-                const mNetProfit = monthBills.reduce((s, b) => {
-                  const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
-                  return s + (netRev - (Number(b.internalTotalCost) || 0));
-                }, 0);
+                const mNetProfit = monthBills.reduce((s, b) => s + (getBillNetRevenueExclGst(b) - (Number(b.internalTotalCost) || 0)), 0);
 
                 return `
                   <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
@@ -3203,6 +3328,12 @@
             </div>
 
             <div style="min-width:230px;font-size:12px;">
+              ${Number(bill.discount) > 0 && bill.discountAppliedPreGst ? `
+                <div style="display:flex;justify-content:space-between;padding:4px 0;color:#047857;">
+                  <span>Bill Discount (Pre-GST)${bill.discountType === 'percent' && bill.discountValue ? ' (' + bill.discountValue + '%)' : ''}:</span>
+                  <span>- ${formatINR(bill.discount)}</span>
+                </div>
+              ` : ''}
               <div style="display:flex;justify-content:space-between;padding:4px 0;color:#555;">
                 <span>${isTaxFree ? 'Subtotal:' : 'Taxable Value:'}</span>
                 <span>${formatINR(bill.subtotalExclGst)}</span>
@@ -3217,7 +3348,7 @@
                   <span>${formatINR(sgst)}</span>
                 </div>
               ` : ''}
-              ${Number(bill.discount) > 0 ? `
+              ${Number(bill.discount) > 0 && !bill.discountAppliedPreGst ? `
                 <div style="display:flex;justify-content:space-between;padding:4px 0;color:#047857;">
                   <span>Discount${bill.discountType === 'percent' && bill.discountValue ? ' (' + bill.discountValue + '%)' : ''}:</span>
                   <span>- ${formatINR(bill.discount)}</span>
@@ -3253,7 +3384,7 @@
               <span>Send PDF on WhatsApp</span>
             </button>
             <button type="button" id="btn-save-pdf" onclick="downloadInvoicePdf()" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
-              Save 4K PDF
+              Save PDF
             </button>
             <button type="button" onclick="downloadInvoiceHtml()" class="px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-charcoal text-xs font-semibold hover:bg-blush transition">
               Download (.html)
@@ -3280,21 +3411,21 @@
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
       if (!bill) return;
       const btn = document.getElementById('btn-save-pdf');
-      if (btn) { btn.disabled = true; btn.textContent = 'Generating 4K PDF...'; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Generating PDF...'; }
       const safeFilename = (bill.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
 
       if (typeof html2pdf !== 'undefined') {
         try {
           const { pdfBlob } = await generateInvoicePdfFile(bill);
           triggerBlobDownload(pdfBlob, safeFilename);
-          showToast('Downloaded 4K PDF: ' + safeFilename + '!');
+          showToast('Downloaded PDF: ' + safeFilename + '!');
         } catch (err) {
           printActiveInvoice();
         } finally {
-          if (btn) { btn.disabled = false; btn.textContent = 'Save 4K PDF'; }
+          if (btn) { btn.disabled = false; btn.textContent = 'Save PDF'; }
         }
       } else {
-        if (btn) { btn.disabled = false; btn.textContent = 'Save 4K PDF'; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Save PDF'; }
         printActiveInvoice();
       }
     }
@@ -3349,6 +3480,11 @@
       return Array.from(map.values()).sort((a, b) => b.totalSpend - a.totalSpend);
     }
 
+    function openCustomerHistoryModalFromEl(btnEl) {
+      const custKey = btnEl && btnEl.dataset ? btnEl.dataset.custKey : '';
+      if (custKey) openCustomerHistoryModal(custKey);
+    }
+
     function openCustomerHistoryModal(custKey) {
       const cust = getCustomerDirectoryList().find(c => c.key === custKey);
       if (!cust) return;
@@ -3394,7 +3530,7 @@
             <p class="text-xs text-muted mt-0.5">Automatically compiled from your bills — view total spend, size/colour preferences, and past orders.</p>
           </div>
           <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm">
-            <input type="text" value="${escapeHtml(customersSearch)}" oninput="setCustomersSearch(this.value)" placeholder="Search customer by name or mobile number..." class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm focus:outline-none focus:border-burgundy" />
+            <input id="customers-search-input" type="text" value="${escapeHtml(customersSearch)}" oninput="setCustomersSearch(this.value)" placeholder="Search customer by name or mobile number..." class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm focus:outline-none focus:border-burgundy" />
           </div>
           <div class="bg-white rounded-2xl border border-sand shadow-sm overflow-hidden">
             ${customers.length === 0
@@ -3424,7 +3560,7 @@
                             <td class="px-4 py-3 text-center"><span class="px-2.5 py-0.5 rounded-full font-bold ${c.bills.length > 1 ? 'bg-blush text-burgundy' : 'bg-alabaster text-charcoal'}">${c.bills.length}</span></td>
                             <td class="px-4 py-3 text-right font-bold text-emerald-700">${formatINR(c.totalSpend)}</td>
                             <td class="px-4 py-3 text-right text-muted">${new Date(c.lastVisit).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
-                            <td class="px-4 py-3 text-right"><button onclick="openCustomerHistoryModal('${escapeHtml(c.key)}')" class="px-3 py-1 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundy-dark">Orders</button></td>
+                            <td class="px-4 py-3 text-right"><button type="button" data-cust-key="${escapeHtml(c.key)}" onclick="openCustomerHistoryModalFromEl(this)" class="px-3 py-1 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundy-dark">Orders</button></td>
                           </tr>
                         `;
                       }).join('')}
@@ -3438,7 +3574,7 @@
     }
 
     // =========================================================================
-    // STORE EXPENSES & OVERHEADS VIEW
+    // STORE EXPENSES & OVERHEADS VIEW (FIREBASE STORAGE PDF UPLOAD + SIZE GUARD)
     // =========================================================================
     function setExpensesMonthFilter(val) { expensesMonthFilter = val; renderCurrentView(); }
     function setExpensesFyFilter(val) {
@@ -3449,7 +3585,7 @@
       renderCurrentView();
     }
 
-    function handleExpensePdfUpload(event) {
+    async function handleExpensePdfUpload(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
       if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
@@ -3462,6 +3598,38 @@
         event.target.value = '';
         return;
       }
+
+      const labelEl = document.getElementById('exp-pdf-filename');
+      const clearBtn = document.getElementById('exp-pdf-clear-btn');
+      if (labelEl) {
+        labelEl.textContent = 'Uploading PDF...';
+        labelEl.className = 'text-xs font-semibold text-amber-700 truncate';
+      }
+
+      const cloudUrl = await uploadBlobToCloudStorage('expense_pdfs', file.name, file, 'application/pdf');
+      if (cloudUrl) {
+        pendingExpensePdf = {
+          name: file.name,
+          dataUrl: cloudUrl,
+          sizeKb: Math.max(1, Math.round(file.size / 1024)),
+        };
+        if (labelEl) {
+          labelEl.textContent = `${file.name} (${pendingExpensePdf.sizeKb} KB • Cloud)`;
+          labelEl.className = 'text-xs font-semibold text-emerald-700 truncate';
+        }
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        showToast('Expense bill PDF uploaded to Cloud Storage!');
+        return;
+      }
+
+      // Fallback if Firebase Storage rules aren't enabled yet: enforce safe inline Firestore size (< 500 KB)
+      if (file.size > 500 * 1024) {
+        event.target.value = '';
+        clearExpensePdf();
+        showToast('Enable Firebase Storage for PDFs over 500 KB, or compress this PDF under 500 KB.', 'error');
+        return;
+      }
+
       const reader = new FileReader();
       reader.onload = function (e) {
         pendingExpensePdf = {
@@ -3469,8 +3637,6 @@
           dataUrl: e.target.result,
           sizeKb: Math.max(1, Math.round(file.size / 1024)),
         };
-        const labelEl = document.getElementById('exp-pdf-filename');
-        const clearBtn = document.getElementById('exp-pdf-clear-btn');
         if (labelEl) {
           labelEl.textContent = `${file.name} (${pendingExpensePdf.sizeKb} KB)`;
           labelEl.className = 'text-xs font-semibold text-emerald-700 truncate';
@@ -3517,7 +3683,11 @@
       const exp = (state.expenses || []).find(e => e.id === expId);
       if (!exp || !exp.pdfDataUrl) return;
       const filename = exp.pdfFileName || (exp.title.replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf');
-      triggerBlobDownload(dataUrlToBlob(exp.pdfDataUrl), filename);
+      if (String(exp.pdfDataUrl).startsWith('http')) {
+        window.open(exp.pdfDataUrl, '_blank', 'noopener');
+      } else {
+        triggerBlobDownload(dataUrlToBlob(exp.pdfDataUrl), filename);
+      }
     }
 
     async function downloadBulkExpensePdfs(scopeType, scopeValue) {
@@ -3537,8 +3707,18 @@
         const exp = matching[i];
         const baseName = exp.pdfFileName || (exp.title.replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf');
         const prefix = scopeType === 'FY' ? `FY_${scopeValue}_` : (scopeType === 'MONTH' ? `${scopeValue}_` : '');
-        triggerBlobDownload(dataUrlToBlob(exp.pdfDataUrl), `${prefix}${exp.date}_${baseName}`);
-        await new Promise(r => setTimeout(r, 260));
+        if (String(exp.pdfDataUrl).startsWith('http')) {
+          try {
+            const resp = await fetch(exp.pdfDataUrl);
+            const blob = await resp.blob();
+            triggerBlobDownload(blob, `${prefix}${exp.date}_${baseName}`);
+          } catch (e) {
+            window.open(exp.pdfDataUrl, '_blank', 'noopener');
+          }
+        } else {
+          triggerBlobDownload(dataUrlToBlob(exp.pdfDataUrl), `${prefix}${exp.date}_${baseName}`);
+        }
+        await new Promise(r => setTimeout(r, 300));
       }
       showToast(`Downloaded ${matching.length} expense bill PDF(s) for ${label}!`);
     }
@@ -3625,10 +3805,10 @@
       if (!Array.isArray(state.expenses)) state.expenses = [];
       state.expenses.unshift(exp);
       pendingExpensePdf = null;
-      await pushExpenseToCloud(exp);
+      const ok = await pushExpenseToCloud(exp);
       closeModal();
       renderCurrentView();
-      showToast('Store expense logged & synced!');
+      if (ok) showToast('Store expense logged & synced!');
     }
 
     function deleteExpense(expId) {
@@ -4007,8 +4187,8 @@
         updated[cat] = (el && el.value.trim()) || DEFAULT_CATEGORY_HSN[cat];
       });
       state.settings.categoryHsn = updated;
-      await pushSettingsToCloud();
-      showToast('2026 GST rules & HSN codes updated & synced!');
+      const ok = await pushSettingsToCloud();
+      if (ok) showToast('2026 GST rules & HSN codes updated & synced!');
     }
 
     function handleLogoUpload(event) {
@@ -4024,11 +4204,11 @@
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          state.settings.customLogoUrl = canvas.toDataURL('image/jpeg', 0.94);
-          await pushSettingsToCloud();
+          state.settings.customLogoUrl = canvas.toDataURL('image/jpeg', 0.92);
+          const ok = await pushSettingsToCloud();
           renderBrandLogos();
           renderCurrentView();
-          showToast('Store logo updated & synced!');
+          if (ok) showToast('Store logo updated & synced!');
         };
         img.src = e.target.result;
       };
@@ -4059,9 +4239,9 @@
       state.settings.nextInvoiceNumber = Math.max(1, Number(document.getElementById('set-inv-next').value) || 1001);
       state.settings.invoiceFooter = document.getElementById('set-footer').value.trim();
 
-      await pushSettingsToCloud();
+      const ok = await pushSettingsToCloud();
       updateStoreHeaderText();
-      showToast('Store settings saved & synced!');
+      if (ok) showToast('Store settings saved & synced!');
     }
 
     async function saveNewPinForm(event) {
@@ -4073,8 +4253,8 @@
       }
       state.settings.storePin = val;
       document.getElementById('settings-new-pin').value = '';
-      await pushSettingsToCloud();
-      showToast('Store PIN updated & synced across devices!');
+      const ok = await pushSettingsToCloud();
+      if (ok) showToast('Store PIN updated & synced across devices!');
     }
 
     function changeStoreSyncCode() {
@@ -4131,6 +4311,13 @@
       monthBills.forEach(b => {
         const supplyType = (b.customerGstin && b.customerGstin.trim().length >= 15) ? 'B2B (Registered)' : 'B2C (Unregistered)';
         const custGstin = supplyType.startsWith('B2B') ? b.customerGstin.trim().toUpperCase() : 'N/A';
+
+        // Reconcile legacy bills where discount was applied post-GST
+        const rawBillTotal = (b.items || []).reduce((s, it) => s + (Number(it.lineTotal) || 0), 0);
+        const legacyRatio = (!b.discountAppliedPreGst && Number(b.discount) > 0 && rawBillTotal > 0)
+          ? Math.max(0, (rawBillTotal - Number(b.discount)) / rawBillTotal)
+          : 1;
+
         (b.items || []).forEach(it => {
           const hsn = it.hsnCode || getHsnForCategory(it.category);
           const rate = Number(it.gstRate) || 0;
@@ -4139,13 +4326,16 @@
             summaryMap.set(key, { supplyType, custGstin, hsn, description: normalizeCategoryName(it.category), rate, qty: 0, taxableValue: 0, cgst: 0, sgst: 0, totalTax: 0, invoiceValue: 0 });
           }
           const row = summaryMap.get(key);
-          const lineGst = Number(it.lineGst) || 0;
+          const lineTaxable = (Number(it.lineTaxable) || 0) * legacyRatio;
+          const lineGst = (Number(it.lineGst) || 0) * legacyRatio;
+          const lineTotal = (Number(it.lineTotal) || 0) * legacyRatio;
+
           row.qty += Number(it.qty) || 0;
-          row.taxableValue += Number(it.lineTaxable) || 0;
+          row.taxableValue += lineTaxable;
           row.cgst += lineGst / 2;
           row.sgst += lineGst / 2;
           row.totalTax += lineGst;
-          row.invoiceValue += Number(it.lineTotal) || 0;
+          row.invoiceValue += lineTotal;
         });
       });
 
@@ -4185,7 +4375,7 @@
         const totalGst = Number(b.totalGst) || 0;
         const grandTotal = Number(b.grandTotal) || 0;
         const internalCost = Number(b.internalTotalCost) || 0;
-        const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
+        const netRev = getBillNetRevenueExclGst(b);
         const itemsSummary = (b.items || []).map(it => `${it.name} (HSN ${it.hsnCode || getHsnForCategory(it.category)}) x${it.qty}`).join('; ');
         rows.push([formatMonthLabel(targetMonth), b.invoiceNumber, new Date(b.createdAt).toLocaleDateString('en-IN'), b.customerName || 'Walk-in Customer', b.customerPhone || '', b.customerGstin || '', b.paymentMode, b.gstRemoved ? 'GST Removed' : 'GST Applied', itemsSummary, (Number(b.subtotalExclGst) || 0).toFixed(2), (totalGst / 2).toFixed(2), (totalGst / 2).toFixed(2), totalGst.toFixed(2), (Number(b.discount) || 0).toFixed(2), grandTotal.toFixed(2), internalCost.toFixed(2), (netRev - internalCost).toFixed(2)]);
       });
@@ -4208,7 +4398,7 @@
       state.bills.forEach(b => {
         const grand = Number(b.grandTotal) || 0;
         const cost = Number(b.internalTotalCost) || 0;
-        const netRev = (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0);
+        const netRev = getBillNetRevenueExclGst(b);
         rows.push([b.invoiceNumber, b.createdAt, b.customerName, b.customerPhone || '', b.paymentMode, b.gstRemoved ? 'Yes' : 'No', b.subtotalExclGst, b.totalGst, b.discount || 0, grand, (netRev - cost).toFixed(2)]);
       });
       downloadExcelCsvFile(rows, 'house_of_akruthi_all_bills.csv');
@@ -4262,6 +4452,7 @@
       closeConfirmModal,
       handleLogoUpload,
       clearCustomLogo,
+      updateBillingDraft,
       setBillingSearch,
       setBillingCategory,
       setBillingSizeFilter,
@@ -4314,6 +4505,7 @@
       downloadInvoicePdf,
       downloadInvoiceHtml,
       openCustomerHistoryModal,
+      openCustomerHistoryModalFromEl,
       openExpenseModal,
       handleExpensePdfUpload,
       clearExpensePdf,
