@@ -371,8 +371,8 @@
       'Instagram & Marketing Ads',
       'Staff & Miscellaneous',
     ];
-    const MAX_EXPENSE_PDF_BYTES = 10 * 1024 * 1024; // 10 MB limit (uploaded to Firebase Storage)
-    const MAX_INLINE_BASE64_CHARS = 700000; // ~525 KB raw, safely under Firestore's 1 MiB document cap
+    const MAX_EXPENSE_PDF_BYTES = 10 * 1024 * 1024;
+    const MAX_INLINE_BASE64_CHARS = 700000;
 
     const DEFAULT_CATEGORY_HSN = {
       'Kurtas': '6206',
@@ -381,6 +381,14 @@
       'Hair Clutches': '9615',
       'Bracelet & Minimal Chain': '7117',
     };
+
+    const DEFAULT_LOOKBOOK_SLIDES = [
+      { category: 'Kurta Sets', title: 'Kurta Sets', tag: 'Complete Ensembles', imageUrl: 'Kurta Sets.jpg' },
+      { category: 'Traditional Wear', title: 'Traditional Wear', tag: 'Occasion Edit', imageUrl: 'Traditional Wear.png' },
+      { category: 'Hair Clutches', title: 'Hair Clutches', tag: 'Styling Essentials', imageUrl: 'Hair Clutches.jpg' },
+      { category: 'Bracelet & Minimal Chain', title: 'Bracelet & Minimal Chain', tag: 'Minimal Gold Tone', imageUrl: 'Bracelet & Minimal Chain.jpg' },
+      { category: 'Kurtas', title: 'Kurtas', tag: 'Everyday & Festive', imageUrl: 'Kurtas.png' },
+    ];
 
     const OFFICIAL_DEFAULTS = {
       storeName: 'House of Akruthi',
@@ -441,6 +449,7 @@
     let activeInvoiceBillId = null;
     let pendingItemImage = null;
     let pendingExpensePdf = null;
+    let uploadingLookbookCategory = '';
 
     let isUnlocked = false;
     let storeSyncCode = localStorage.getItem(SYNC_CODE_STORAGE_KEY) || OFFICIAL_DEFAULTS.storeSyncCode;
@@ -645,6 +654,21 @@
       return { cost, sellExcl, rate, gstAmt, customerPriceInclGst, profit, marginPct };
     }
 
+    function mergeLookbookSlides(incomingSlides) {
+      const list = Array.isArray(incomingSlides) ? incomingSlides : [];
+      return DEFAULT_LOOKBOOK_SLIDES.map(def => {
+        const match = list.find(s => s && s.category === def.category);
+        return match
+          ? {
+              category: def.category,
+              title: (match.title || def.title).trim(),
+              tag: (match.tag || def.tag).trim(),
+              imageUrl: (match.imageUrl || def.imageUrl).trim(),
+            }
+          : { ...def };
+      });
+    }
+
     function createDefaultSettings() {
       return {
         storeName: OFFICIAL_DEFAULTS.storeName,
@@ -666,6 +690,7 @@
         customLogoUrl: '',
         enable2026GstSlabRule: true,
         categoryHsn: { ...DEFAULT_CATEGORY_HSN },
+        lookbookSlides: DEFAULT_LOOKBOOK_SLIDES.map(s => ({ ...s })),
       };
     }
 
@@ -705,6 +730,7 @@
           ...DEFAULT_CATEGORY_HSN,
           ...((rawState.settings && rawState.settings.categoryHsn) || {}),
         },
+        lookbookSlides: mergeLookbookSlides(rawState.settings && rawState.settings.lookbookSlides),
       };
       if (migratedSettings.categoryHsn.Kurtis && !migratedSettings.categoryHsn.Kurtas) {
         migratedSettings.categoryHsn.Kurtas = migratedSettings.categoryHsn.Kurtis;
@@ -741,11 +767,17 @@
       };
     }
 
-    // Strip large inline Base64 blobs before caching to localStorage so it never exceeds 5 MB quota
     function saveLocalCache() {
       try {
+        const lightSettings = {
+          ...state.settings,
+          lookbookSlides: mergeLookbookSlides(state.settings.lookbookSlides).map(s => ({
+            ...s,
+            imageUrl: (s.imageUrl && s.imageUrl.startsWith('data:') && s.imageUrl.length > 80000) ? '' : s.imageUrl,
+          })),
+        };
         const lightState = {
-          settings: state.settings,
+          settings: lightSettings,
           inventory: (state.inventory || []).map(i => ({
             ...i,
             imageUrl: (i.imageUrl && i.imageUrl.startsWith('data:') && i.imageUrl.length > 100000) ? '' : i.imageUrl,
@@ -952,7 +984,6 @@
       };
     }
 
-    // Upload binary Blob/File to Firebase Storage; returns download URL or null if unavailable
     async function uploadBlobToCloudStorage(folder, filename, blob, contentType) {
       if (!storage || !currentUser) return null;
       try {
@@ -967,7 +998,6 @@
       }
     }
 
-    // Atomically allocate next invoice number via Firestore transaction to prevent duplicates across devices
     async function allocateNextInvoiceNumber() {
       const prefix = state.settings.invoicePrefix || 'HOA';
       if (!db || !currentUser) {
@@ -1034,7 +1064,12 @@
           const mergedHsn = { ...DEFAULT_CATEGORY_HSN, ...(incoming.categoryHsn || {}) };
           if (mergedHsn.Kurtis && !mergedHsn.Kurtas) mergedHsn.Kurtas = mergedHsn.Kurtis;
           delete mergedHsn.Kurtis;
-          state.settings = { ...createDefaultSettings(), ...incoming, categoryHsn: mergedHsn };
+          state.settings = {
+            ...createDefaultSettings(),
+            ...incoming,
+            categoryHsn: mergedHsn,
+            lookbookSlides: mergeLookbookSlides(incoming.lookbookSlides),
+          };
           saveLocalCache();
           renderBrandLogos();
           updateStoreHeaderText();
@@ -1227,7 +1262,114 @@
         showToast('Some records failed to sync to cloud.', 'error');
       }
     }
-// =========================================================================
+
+    // =========================================================================
+    // STOREFRONT LOOKBOOK SLIDES MANAGER (OWNER-ONLY UPLOAD TO LIVE STOREFRONT)
+    // =========================================================================
+    async function encodeLookbookImageSafe(file) {
+      const cloudUrl = await uploadBlobToCloudStorage('lookbook_slides', file.name || 'slide.jpg', file, file.type || 'image/jpeg');
+      if (cloudUrl) return { url: cloudUrl, viaCloud: true };
+
+      // Fallback: compress cleanly so all 5 slides fit well under Firestore's 1 MiB settings doc limit
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith('image/')) { reject(new Error('Invalid image file')); return; }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.onload = function (e) {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Failed to decode image'));
+          img.onload = function () {
+            const targetDims = [1080, 900, 720, 560];
+            const qualities = [0.82, 0.72, 0.62];
+            let bestDataUrl = '';
+            for (const maxDim of targetDims) {
+              const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              const ctx = canvas.getContext('2d');
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              for (const q of qualities) {
+                const candidate = canvas.toDataURL('image/jpeg', q);
+                bestDataUrl = candidate;
+                if (candidate.length < 150000) {
+                  resolve({ url: candidate, viaCloud: false });
+                  return;
+                }
+              }
+            }
+            resolve({ url: bestDataUrl, viaCloud: false });
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleLookbookSlideUpload(event, category) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      uploadingLookbookCategory = category;
+      renderCurrentView();
+      showToast('Uploading lookbook photo for ' + category + '...');
+
+      try {
+        const res = await encodeLookbookImageSafe(file);
+        const slides = mergeLookbookSlides(state.settings.lookbookSlides);
+        const target = slides.find(s => s.category === category);
+        if (target) {
+          target.imageUrl = res.url;
+        }
+        state.settings.lookbookSlides = slides;
+        const ok = await pushSettingsToCloud();
+        uploadingLookbookCategory = '';
+        renderCurrentView();
+        if (ok) {
+          showToast(res.viaCloud
+            ? `${category} banner uploaded to Cloud & live on storefront!`
+            : `${category} banner compressed & synced to live storefront!`);
+        }
+      } catch (err) {
+        uploadingLookbookCategory = '';
+        renderCurrentView();
+        showToast('Could not upload image. Please select a valid JPG/PNG/WebP photo.', 'error');
+      }
+    }
+
+    async function saveLookbookSlidesTextForm(event) {
+      event.preventDefault();
+      const slides = mergeLookbookSlides(state.settings.lookbookSlides).map(s => {
+        const titleEl = document.getElementById('lb-title-' + s.category);
+        const tagEl = document.getElementById('lb-tag-' + s.category);
+        const urlEl = document.getElementById('lb-url-' + s.category);
+        return {
+          category: s.category,
+          title: (titleEl && titleEl.value.trim()) || s.title,
+          tag: (tagEl && tagEl.value.trim()) || s.tag,
+          imageUrl: (urlEl && urlEl.value.trim()) || s.imageUrl,
+        };
+      });
+      state.settings.lookbookSlides = slides;
+      const ok = await pushSettingsToCloud();
+      renderCurrentView();
+      if (ok) showToast('Storefront lookbook banners saved & synced!');
+    }
+
+    async function resetSingleLookbookSlide(category) {
+      const def = DEFAULT_LOOKBOOK_SLIDES.find(d => d.category === category);
+      if (!def) return;
+      const slides = mergeLookbookSlides(state.settings.lookbookSlides).map(s =>
+        s.category === category ? { ...def } : s
+      );
+      state.settings.lookbookSlides = slides;
+      const ok = await pushSettingsToCloud();
+      renderCurrentView();
+      if (ok) showToast(`Reset ${category} slide to default.`);
+    }
+
+    // =========================================================================
     // BRAND LOGO, SIDEBAR & NAVIGATION (WITH SEARCH FOCUS PRESERVATION)
     // =========================================================================
     function getBrandLogoHtml(sizeClass = 'w-12 h-12', inlineStyle = '') {
@@ -1320,7 +1462,6 @@
       const container = document.getElementById('main-content');
       if (!container) return;
 
-      // Preserve active input focus & cursor position across re-renders
       const activeEl = document.activeElement;
       const activeId = activeEl && container.contains(activeEl) && activeEl.id ? activeEl.id : null;
       const selStart = activeId && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
@@ -1472,7 +1613,6 @@
       if (input) input.value = '';
     }
 
-    // Reconciled net revenue helper (supports both pre-GST discount bills and legacy post-GST bills)
     function getBillNetRevenueExclGst(b) {
       if (b.discountAppliedPreGst) {
         return Number(b.subtotalExclGst) || 0;
@@ -1510,7 +1650,6 @@
 
       return `
         <div class="space-y-6">
-          <!-- Welcome Banner -->
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="flex items-center gap-4">
               <div class="hidden sm:block shrink-0">${getBrandLogoHtml('w-16 h-16')}</div>
@@ -1549,7 +1688,6 @@
             </div>
           ` : ''}
 
-          <!-- Sales, Expenses & True Profit Breakdown Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
               <p class="text-xs font-medium text-muted">Total Sales Collected</p>
@@ -1588,7 +1726,6 @@
             </div>
           </div>
 
-          <!-- Category Heading Low Stock Alerts & Recent Bills -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
               <div class="flex items-center justify-between mb-4">
@@ -1617,7 +1754,6 @@
               }
             </div>
 
-            <!-- Recent Invoices -->
             <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
               <div class="flex items-center justify-between mb-4">
                 <h3 class="font-serif text-lg font-bold text-charcoal">Recent Bills</h3>
@@ -1651,17 +1787,10 @@
     }
 
     // =========================================================================
-    // ONLINE ORDERS TAB (DOUBLE-CLICK GUARD + ATOMIC INVOICE + SAFE WHATSAPP)
+    // ONLINE ORDERS TAB
     // =========================================================================
-    function setOnlineOrdersSearch(val) {
-      onlineOrdersSearch = val;
-      renderCurrentView();
-    }
-
-    function setOnlineOrdersStatusFilter(val) {
-      onlineOrdersStatusFilter = val;
-      renderCurrentView();
-    }
+    function setOnlineOrdersSearch(val) { onlineOrdersSearch = val; renderCurrentView(); }
+    function setOnlineOrdersStatusFilter(val) { onlineOrdersStatusFilter = val; renderCurrentView(); }
 
     async function verifyOnlineOrderAndGenerateBill(orderId) {
       if (verifyingOrderIds.has(orderId)) return;
@@ -1670,10 +1799,7 @@
 
       if (ord.generatedBillId) {
         const existingBill = state.bills.find(b => b.id === ord.generatedBillId);
-        if (existingBill) {
-          openInvoiceModal(existingBill.id);
-          return;
-        }
+        if (existingBill) { openInvoiceModal(existingBill.id); return; }
       }
 
       verifyingOrderIds.add(orderId);
@@ -1780,7 +1906,6 @@
       const encoded = encodeURIComponent(msg);
       const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
 
-      // Pre-open tab synchronously on user click so mobile/Safari popup blockers don't block it
       const waTab = window.open('about:blank', '_blank');
 
       const bill = ord.generatedBillId ? state.bills.find(b => b.id === ord.generatedBillId) : null;
@@ -1931,7 +2056,6 @@
                               <tr>
                                 <td class="px-3.5 py-2 font-semibold text-charcoal">
                                   ${escapeHtml(it.name)}
-                                  ${it.isGift ? `<span class="ml-1.5 px-2 py-0.5 rounded bg-blush text-burgundy text-[10px] font-semibold">🎁 Gift${it.giftMessage ? ': ' + escapeHtml(it.giftMessage) : ''}</span>` : ''}
                                 </td>
                                 <td class="px-3.5 py-2 text-muted">${escapeHtml(it.variant || 'Standard')}</td>
                                 <td class="px-3.5 py-2 text-center font-bold">${it.qty}</td>
@@ -1976,9 +2100,7 @@
     // =========================================================================
     // NEW BILL (PERSISTED DRAFT + PRE-GST PROPORTIONAL DISCOUNT RECONCILIATION)
     // =========================================================================
-    function updateBillingDraft(field, value) {
-      billingDraft[field] = value;
-    }
+    function updateBillingDraft(field, value) { billingDraft[field] = value; }
     function setBillingSearch(val) { billingSearch = val; renderCurrentView(); }
     function setBillingCategory(cat) { billingCategory = cat; renderCurrentView(); }
     function setBillingSizeFilter(sizeVal) { billingSizeFilter = sizeVal; renderCurrentView(); }
@@ -2045,7 +2167,6 @@
       renderCurrentView();
     }
 
-    // Allocates bill-level discount proportionally across line items BEFORE GST so GSTR-1 & Profit reconcile
     function getCartSummary() {
       let preBillDiscSubtotal = 0;
       let internalTotalCost = 0;
@@ -2338,7 +2459,6 @@
               }
             </div>
 
-            <!-- Active Bill Cart (Right) -->
             <div class="lg:col-span-5 bg-white rounded-2xl border border-sand p-4 sm:p-5 shadow-sm space-y-4">
               <div class="flex items-center justify-between border-b border-sand pb-3">
                 <div>
@@ -2444,7 +2564,7 @@
     }
 
     // =========================================================================
-    // INVENTORY & PRICING VIEW (WITH FIREBASE STORAGE 4K IMAGE UPLOAD)
+    // INVENTORY & PRICING VIEW
     // =========================================================================
     function setInvSearch(val) { invSearch = val; renderCurrentView(); }
     function setInvCategory(cat) { invCategory = cat; renderCurrentView(); }
@@ -2637,10 +2757,8 @@
     }
 
     async function processProductImageUpload(file) {
-      // First try uploading original high-res image to Firebase Storage
       const cloudUrl = await uploadBlobToCloudStorage('inventory_photos', file.name || 'product.jpg', file, file.type || 'image/jpeg');
       if (cloudUrl) return { url: cloudUrl, viaCloud: true };
-      // Fallback: compress safely under Firestore's 1 MiB document limit
       const res = await encodeImageFileToSafeDataUrl(file);
       return { url: res.dataUrl, viaCloud: false, width: res.width, height: res.height };
     }
@@ -2941,7 +3059,8 @@
         </div>
       `;
     }
-// =========================================================================
+
+    // =========================================================================
     // BILL HISTORY, WHATSAPP PDF SHARING & TAX INVOICE VIEW / PRINT
     // =========================================================================
     function setBillsSearch(val) { billsSearch = val; renderCurrentView(); }
@@ -3018,7 +3137,6 @@
       );
     }
 
-    // Scale 2 keeps A4 PDFs crisp (~200+ DPI) while preventing mobile Safari/Chrome canvas memory crashes
     async function generateInvoicePdfFile(bill) {
       const safeFilename = (bill.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
       const wrapper = document.createElement('div');
@@ -3064,7 +3182,6 @@
       const encodedNote = encodeURIComponent(shortNote);
       const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encodedNote}` : `https://wa.me/?text=${encodedNote}`;
 
-      // Pre-open tab synchronously on user click so popup blockers don't block WhatsApp after async PDF generation
       const waTab = phoneParam ? window.open('about:blank', '_blank') : null;
 
       if (typeof html2pdf !== 'undefined') {
@@ -3574,7 +3691,7 @@
     }
 
     // =========================================================================
-    // STORE EXPENSES & OVERHEADS VIEW (FIREBASE STORAGE PDF UPLOAD + SIZE GUARD)
+    // STORE EXPENSES & OVERHEADS VIEW
     // =========================================================================
     function setExpensesMonthFilter(val) { expensesMonthFilter = val; renderCurrentView(); }
     function setExpensesFyFilter(val) {
@@ -3622,7 +3739,6 @@
         return;
       }
 
-      // Fallback if Firebase Storage rules aren't enabled yet: enforce safe inline Firestore size (< 500 KB)
       if (file.size > 500 * 1024) {
         event.target.value = '';
         clearExpensePdf();
@@ -3951,7 +4067,7 @@
     }
 
     // =========================================================================
-    // SETTINGS, GSTR-1 EXPORT, 2026 GST SLAB RULE, FACE ID & SYNC
+    // SETTINGS, STOREFRONT LOOKBOOK UPLOADER, GSTR-1 EXPORT & SYNC
     // =========================================================================
     function setExportSelectedMonth(val) { exportSelectedMonth = val; }
 
@@ -3960,14 +4076,15 @@
       const hasBiometric = Boolean(getRegisteredBiometricId());
       const bioSupported = isBiometricSupported();
       const hsnMap = { ...DEFAULT_CATEGORY_HSN, ...(s.categoryHsn || {}) };
+      const lookbookSlides = mergeLookbookSlides(s.lookbookSlides);
       const monthKeys = getAvailableMonthKeys();
       if (!monthKeys.includes(exportSelectedMonth)) exportSelectedMonth = monthKeys[0] || getCurrentMonthKey();
 
       return `
         <div class="space-y-6 max-w-4xl">
           <div>
-            <h2 class="font-serif text-2xl font-bold text-charcoal">Settings, GSTR-1 Reports, Face ID &amp; Sync</h2>
-            <p class="text-xs text-muted mt-0.5">Configure 2026 GST rules, GSTR-1 filing summaries, Face ID unlock, Store PIN, PhonePe UPI ID, and live sync.</p>
+            <h2 class="font-serif text-2xl font-bold text-charcoal">Settings, Lookbook Slides, GSTR-1 &amp; Sync</h2>
+            <p class="text-xs text-muted mt-0.5">Upload official collection lookbook banners, configure 2026 GST rules, GSTR-1 summaries, Face ID, Store PIN, and live sync.</p>
           </div>
 
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
@@ -3982,7 +4099,7 @@
                 </button>
               </div>
             </div>
-            <p class="text-xs text-muted">Enter the exact same <strong>Store Sync Code</strong> on your laptop, mobile, and customer storefront so stock, online orders, and bills update automatically.</p>
+            <p class="text-xs text-muted">Enter the exact same <strong>Store Sync Code</strong> on your laptop, mobile, and customer storefront so stock, lookbook banners, online orders, and bills update automatically.</p>
             <div class="flex flex-col sm:flex-row gap-2.5">
               <input id="settings-sync-code" type="text" value="${escapeHtml(storeSyncCode)}" class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm font-bold uppercase focus:outline-none focus:border-burgundy" />
               <button type="button" onclick="changeStoreSyncCode()" class="px-5 py-2.5 rounded-xl bg-charcoal text-white text-xs sm:text-sm font-semibold hover:bg-black transition">
@@ -3990,6 +4107,74 @@
               </button>
             </div>
           </div>
+
+          <!-- Owner-Only Storefront Lookbook Slides Uploader -->
+          <form onsubmit="saveLookbookSlidesTextForm(event)" class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-sand">
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-gold">Owner-Controlled Customer Storefront</span>
+                <h3 class="font-serif text-lg font-bold text-charcoal">Storefront Lookbook Carousel Slides</h3>
+                <p class="text-xs text-muted mt-0.5">Upload the official banner photos for each of the 5 collections. Only you (the Owner) can update these, and they sync live to your customer storefront.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${lookbookSlides.map(sl => {
+                const isUploading = uploadingLookbookCategory === sl.category;
+                const previewSrc = sl.imageUrl && (sl.imageUrl.startsWith('http') || sl.imageUrl.startsWith('data:')) ? sl.imageUrl : encodeURI(sl.imageUrl || '');
+                return `
+                  <div class="p-3.5 rounded-2xl bg-alabaster/70 border border-sand flex flex-col justify-between gap-3">
+                    <div class="space-y-2.5">
+                      <div class="relative aspect-[3/4] w-full rounded-xl bg-white border border-sand overflow-hidden flex items-center justify-center">
+                        ${previewSrc
+                          ? `<img src="${previewSrc}" alt="${escapeHtml(sl.title)}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
+                          : ''
+                        }
+                        <div class="${previewSrc ? 'hidden' : ''} p-4 text-center">
+                          <span class="font-logo text-base font-bold text-burgundy block">${escapeHtml(sl.category)}</span>
+                          <span class="text-[10px] text-muted mt-1 block">Upload photo below</span>
+                        </div>
+                        <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full bg-white/95 border border-sand text-[10px] font-bold text-burgundy shadow-xs">
+                          ${escapeHtml(sl.category)}
+                        </span>
+                      </div>
+
+                      <div class="space-y-2 text-xs">
+                        <div>
+                          <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-0.5">Slide Heading</label>
+                          <input id="lb-title-${escapeHtml(sl.category)}" type="text" value="${escapeHtml(sl.title)}" class="w-full px-3 py-1.5 rounded-lg border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-0.5">Tagline</label>
+                          <input id="lb-tag-${escapeHtml(sl.category)}" type="text" value="${escapeHtml(sl.tag)}" class="w-full px-3 py-1.5 rounded-lg border border-sand bg-white text-xs text-charcoal focus:outline-none focus:border-burgundy" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-0.5">Image URL / Filename</label>
+                          <input id="lb-url-${escapeHtml(sl.category)}" type="text" value="${escapeHtml(sl.imageUrl)}" class="w-full px-3 py-1.5 rounded-lg border border-sand bg-white text-[11px] text-muted focus:outline-none focus:border-burgundy" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 pt-2 border-t border-sand/70">
+                      <label class="flex-1 cursor-pointer text-center px-3 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-xs ${isUploading ? 'opacity-60 pointer-events-none' : ''}">
+                        ${isUploading ? 'Uploading...' : '↑ Upload Photo'}
+                        <input type="file" accept="image/*" class="hidden" onchange="handleLookbookSlideUpload(event, '${escapeHtml(sl.category)}')" />
+                      </label>
+                      <button type="button" onclick="resetSingleLookbookSlide('${escapeHtml(sl.category)}')" title="Reset Default" class="px-2.5 py-2 rounded-xl border border-sand bg-white text-[11px] font-medium text-muted hover:text-charcoal">
+                        Reset
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="flex justify-end pt-1">
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm">
+                Save &amp; Sync Lookbook Text / Links
+              </button>
+            </div>
+          </form>
 
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
             <div>
@@ -4312,7 +4497,6 @@
         const supplyType = (b.customerGstin && b.customerGstin.trim().length >= 15) ? 'B2B (Registered)' : 'B2C (Unregistered)';
         const custGstin = supplyType.startsWith('B2B') ? b.customerGstin.trim().toUpperCase() : 'N/A';
 
-        // Reconcile legacy bills where discount was applied post-GST
         const rawBillTotal = (b.items || []).reduce((s, it) => s + (Number(it.lineTotal) || 0), 0);
         const legacyRatio = (!b.discountAppliedPreGst && Number(b.discount) > 0 && rawBillTotal > 0)
           ? Math.max(0, (rawBillTotal - Number(b.discount)) / rawBillTotal)
@@ -4452,6 +4636,9 @@
       closeConfirmModal,
       handleLogoUpload,
       clearCustomLogo,
+      handleLookbookSlideUpload,
+      saveLookbookSlidesTextForm,
+      resetSingleLookbookSlide,
       updateBillingDraft,
       setBillingSearch,
       setBillingCategory,
