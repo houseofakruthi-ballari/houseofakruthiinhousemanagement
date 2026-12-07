@@ -398,7 +398,7 @@
       phone: '9900812896 / 7349188521',
       email: 'houseofakruthi@gmail.com',
       instagram: '@houseofakruthi.official',
-      upiId: '7349138852-2@ybl',
+      upiId: '8050320693@hdfc',
       merchantCategoryCode: '5691',
       bankName: 'HDFC Bank, Gandhi Nagar, Ballari',
       bankAccount: '50200121284499',
@@ -1004,7 +1004,8 @@
         const num = Number(state.settings.nextInvoiceNumber) || 1001;
         state.settings.nextInvoiceNumber = num + 1;
         saveLocalCache();
-        return `${prefix}-${num}`;
+        const suffix = String(Date.now()).slice(-2) + Math.floor(10 + Math.random() * 89);
+        return `${prefix}-${num}-${suffix}`;
       }
       try {
         const paths = getStorePaths(storeSyncCode);
@@ -1024,7 +1025,8 @@
         const num = Number(state.settings.nextInvoiceNumber) || 1001;
         state.settings.nextInvoiceNumber = num + 1;
         await pushSettingsToCloud();
-        return `${prefix}-${num}`;
+        const suffix = String(Date.now()).slice(-2) + Math.floor(10 + Math.random() * 89);
+        return `${prefix}-${num}-${suffix}`;
       }
     }
 
@@ -3517,7 +3519,11 @@
 
     function printActiveInvoice() {
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
-      if (!bill) return;
+      if (!bill) {
+        showToast('This bill is no longer available.', 'error');
+        closeModal();
+        return;
+      }
       const stage = document.getElementById('print-stage');
       if (!stage) return;
       stage.innerHTML = buildInvoiceDocumentHtml(bill);
@@ -3526,7 +3532,11 @@
 
     async function downloadInvoicePdf() {
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
-      if (!bill) return;
+      if (!bill) {
+        showToast('This bill is no longer available.', 'error');
+        closeModal();
+        return;
+      }
       const btn = document.getElementById('btn-save-pdf');
       if (btn) { btn.disabled = true; btn.textContent = 'Generating PDF...'; }
       const safeFilename = (bill.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
@@ -3549,7 +3559,11 @@
 
     function downloadInvoiceHtml() {
       const bill = state.bills.find(b => b.id === activeInvoiceBillId);
-      if (!bill) return;
+      if (!bill) {
+        showToast('This bill is no longer available.', 'error');
+        closeModal();
+        return;
+      }
       const htmlDoc = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtml(bill.invoiceNumber) + '</title></head><body style="max-width:780px;margin:20px auto;padding:12px;">' + buildInvoiceDocumentHtml(bill) + '</body></html>';
       triggerBlobDownload(new Blob([htmlDoc], { type: 'text/html;charset=utf-8' }), bill.invoiceNumber + '.html');
     }
