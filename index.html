@@ -1140,7 +1140,7 @@
       }
       return null;
     }
-// =========================================================================
+    // =========================================================================
     // FACE ID / BIOMETRIC PASSKEY AUTHENTICATION (WEBAUTHN)
     // =========================================================================
     function isBiometricSupported() {
@@ -1478,8 +1478,6 @@
 
     // =========================================================================
     // SINGLE-DOCUMENT PUBLIC CATALOG SNAPSHOT (INSTANT FIRST-TIME STOREFRONT LOAD)
-    // Publishes ONLY customer-safe fields (no cost prices!) in 1 tiny Firestore doc
-    // so brand-new storefront visitors load the entire catalog in 1 fast request.
     // =========================================================================
     let publicCatalogPublishTimer = null;
     let hasPublishedInitialCatalog = false;
@@ -1535,6 +1533,7 @@
             stock: Math.max(0, Number(item.stock) || 0),
             imageUrl: safeImg,
             thumbUrl: safeThumb,
+            thumbVersion: Number(item.thumbVersion) || 0,
             createdAt: Number(item.createdAt) || 0,
           };
         });
@@ -1696,15 +1695,15 @@
     }
 
     // =========================================================================
-    // SMART WEBP IMAGE OPTIMIZATION ENGINE (80–95% SMALLER, RETINA SHARP)
+    // SMART WEBP IMAGE OPTIMIZATION ENGINE (2048px HD + 1000px RETINA THUMBS)
     // =========================================================================
-    const WEBP_PRODUCT_MAX_DIM = 1600;
-    const WEBP_PRODUCT_QUALITY = 0.86;
-    const WEBP_THUMB_MAX_DIM = 600;
-    const WEBP_THUMB_QUALITY = 0.85;
-    const WEBP_THUMB_VERSION = 2;
-    const WEBP_INLINE_MAX_CHARS = 140000;
-    const WEBP_LOOKBOOK_MAX_DIM = 1600;
+    const WEBP_PRODUCT_MAX_DIM = 2048;
+    const WEBP_PRODUCT_QUALITY = 0.90;
+    const WEBP_THUMB_MAX_DIM = 1000;
+    const WEBP_THUMB_QUALITY = 0.88;
+    const WEBP_THUMB_VERSION = 3;
+    const WEBP_INLINE_MAX_CHARS = 180000;
+    const WEBP_LOOKBOOK_MAX_DIM = 1800;
     let pendingItemThumb = null;
     let pendingItemThumbVersion = 0;
     let isOptimizingAllPhotos = false;
@@ -1751,34 +1750,13 @@
     }
 
     function renderSharpResizedCanvas(img, targetW, targetH) {
-      let curSource = img;
-      let curW = img.naturalWidth || img.width;
-      let curH = img.naturalHeight || img.height;
-      let steps = 0;
-
-      while ((curW > targetW * 2 || curH > targetH * 2) && steps < 5) {
-        const nextW = Math.max(targetW, Math.round(curW * 0.5));
-        const nextH = Math.max(targetH, Math.round(curH * 0.5));
-        const stepCanvas = document.createElement('canvas');
-        stepCanvas.width = nextW;
-        stepCanvas.height = nextH;
-        const stepCtx = stepCanvas.getContext('2d');
-        stepCtx.imageSmoothingEnabled = true;
-        stepCtx.imageSmoothingQuality = 'high';
-        stepCtx.drawImage(curSource, 0, 0, nextW, nextH);
-        curSource = stepCanvas;
-        curW = nextW;
-        curH = nextH;
-        steps++;
-      }
-
       const finalCanvas = document.createElement('canvas');
       finalCanvas.width = targetW;
       finalCanvas.height = targetH;
       const finalCtx = finalCanvas.getContext('2d');
       finalCtx.imageSmoothingEnabled = true;
       finalCtx.imageSmoothingQuality = 'high';
-      finalCtx.drawImage(curSource, 0, 0, targetW, targetH);
+      finalCtx.drawImage(img, 0, 0, targetW, targetH);
       return finalCanvas;
     }
 
@@ -1789,10 +1767,10 @@
       const ext = useWebp ? 'webp' : 'jpg';
 
       const dimsToTry = maxDataUrlChars > 0
-        ? [maxDim, Math.round(maxDim * 0.8), 720, 560]
+        ? [maxDim, Math.round(maxDim * 0.82), 900, 720]
         : [maxDim];
       const qualitiesToTry = maxDataUrlChars > 0
-        ? [quality, Math.max(0.68, quality - 0.1), 0.62]
+        ? [quality, Math.max(0.76, quality - 0.08), 0.72]
         : [quality];
 
       let bestResult = null;
@@ -1848,7 +1826,7 @@
           if (thumbOpt.blob) {
             const uploadedThumb = await uploadBlobToCloudStorage(
               'inventory_thumbs',
-              `${cleanBase}_thumb600.${thumbOpt.ext}`,
+              `${cleanBase}_thumb1000.${thumbOpt.ext}`,
               thumbOpt.blob,
               thumbOpt.mime
             );
@@ -1867,14 +1845,14 @@
       }
 
       const inlineOpt = await encodeImageWithQuality(fileOrBlob, {
-        maxDim: 1200,
-        quality: 0.82,
+        maxDim: 1400,
+        quality: 0.86,
         maxDataUrlChars: WEBP_INLINE_MAX_CHARS,
       });
       const inlineThumbOpt = await encodeImageWithQuality(fileOrBlob, {
-        maxDim: 480,
-        quality: 0.80,
-        maxDataUrlChars: 42000,
+        maxDim: 680,
+        quality: 0.84,
+        maxDataUrlChars: 65000,
       });
       return {
         url: inlineOpt.dataUrl,
@@ -1891,7 +1869,7 @@
       const cleanBase = String((file && file.name) || 'slide').replace(/\.[^.]+$/, '');
       const fullOpt = await encodeImageWithQuality(file, {
         maxDim: WEBP_LOOKBOOK_MAX_DIM,
-        quality: 0.86,
+        quality: 0.90,
       });
 
       if (fullOpt.blob) {
@@ -1905,9 +1883,9 @@
       }
 
       const inlineOpt = await encodeImageWithQuality(file, {
-        maxDim: 1120,
-        quality: 0.82,
-        maxDataUrlChars: 135000,
+        maxDim: 1280,
+        quality: 0.85,
+        maxDataUrlChars: 160000,
       });
       return { url: inlineOpt.dataUrl, viaCloud: false, bytes: inlineOpt.bytes };
     }
@@ -1928,10 +1906,10 @@
         return;
       }
 
-      openModal('Optimizing Store Photos (1600px HD + 600px Retina Thumbs)', `
+      openModal('Optimizing Store Photos (HD WebP + Retina Thumbs)', `
         <div class="space-y-4">
           <p class="text-xs text-muted leading-relaxed">
-            Upgrading product &amp; lookbook images to crisp <strong>1600px HD WebP</strong> + step-sharpened <strong>600px Retina thumbnails</strong> with 1-year browser caching.
+            Upgrading product &amp; lookbook images to crisp <strong>2048px HD WebP</strong> + high-resolution <strong>1000px Retina thumbnails</strong> with 1-year browser caching.
           </p>
           <div class="w-full h-3 rounded-full bg-alabaster border border-sand overflow-hidden">
             <div id="opt-progress-bar" class="h-full bg-burgundy transition-all duration-200" style="width: 4%"></div>
@@ -2009,7 +1987,7 @@
             skippedCount++;
             continue;
           }
-          if (sl.imageUrl.startsWith('data:image/webp') && sl.imageUrl.length <= 120000) {
+          if (sl.imageUrl.startsWith('data:image/webp') && sl.imageUrl.length <= 150000) {
             skippedCount++;
             continue;
           }
@@ -2049,13 +2027,13 @@
         if (summaryBox) {
           summaryBox.classList.remove('hidden');
           summaryBox.innerHTML = `
-            <p class="font-bold">✓ Done! ${optimizedCount} photo(s) upgraded to 1600px HD WebP + 600px Retina thumbnails.</p>
+            <p class="font-bold">✓ Done! ${optimizedCount} photo(s) upgraded to HD WebP + 1000px Retina thumbnails.</p>
             ${bytesBefore > bytesAfter ? `<p>Total data saved per page load: <strong>${savedMb} MB</strong> (${skippedCount} already optimized).</p>` : `<p>${skippedCount} photo(s) were already optimized.</p>`}
-            ${corsBlockedCount > 0 ? `<p class="text-amber-800">${corsBlockedCount} older cloud image(s) skipped due to browser CORS — re-uploading them directly will convert them to WebP.</p>` : ''}
+            ${corsBlockedCount > 0 ? `<p class="text-amber-800">${corsBlockedCount} older cloud image(s) skipped due to browser CORS — re-uploading them directly will convert them to HD WebP.</p>` : ''}
           `;
         }
         renderCurrentView();
-        showToast(`Optimized ${optimizedCount} photo(s) for fast loading!`);
+        showToast(`Optimized ${optimizedCount} photo(s) for HD loading!`);
       } finally {
         isOptimizingAllPhotos = false;
       }
@@ -2431,7 +2409,7 @@
     }
 
     // =========================================================================
-    // DASHBOARD VIEW (WITH GLAZING SHIMMER SKELETON — NO FLASHING ZEROS)
+    // DASHBOARD VIEW
     // =========================================================================
     function renderDashboardView() {
       if (isInitialCloudLoading) {
@@ -2494,7 +2472,7 @@
               <div>
                 <span class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">New Storefront Orders</span>
                 <h3 class="font-serif text-base font-bold text-emerald-950 mt-1">You have ${pendingOnlineOrders.length} Online Order(s) awaiting UPI UTR verification</h3>
-                <p class="text-xs text-emerald-800 mt-0.5">Verify payment in PhonePe, generate the official GST Tax Invoice, and send dispatch details on WhatsApp.</p>
+                <p class="text-xs text-emerald-800 mt-0.5">Verify payment in PhonePe, generate the official GST Tax Invoice, and send dispatch details with AWB tracking on WhatsApp.</p>
               </div>
               <button onclick="switchView('online-orders')" class="px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 transition shrink-0">
                 Review Online Orders →
@@ -2601,7 +2579,7 @@
     }
 
     // =========================================================================
-    // ONLINE ORDERS TAB (INCLUDES PRIVATE COURIER SHIPPING FROM BALLARI)
+    // ONLINE ORDERS TAB (ASCII-SAFE WHATSAPP EMOJIS + AWB PARCEL CODE ON DISPATCH)
     // =========================================================================
     function setOnlineOrdersSearch(val) { onlineOrdersSearch = val; renderCurrentView(); }
     function setOnlineOrdersStatusFilter(val) { onlineOrdersStatusFilter = val; renderCurrentView(); }
@@ -2712,14 +2690,142 @@
       }
     }
 
-    async function markOnlineOrderDispatched(orderId) {
+    function openDispatchAwbModal(orderId) {
       const ord = (state.onlineOrders || []).find(o => o.id === orderId);
       if (!ord) return;
+
+      const existingCourier = ord.courierName || 'DTDC Courier';
+      const existingAwb = ord.awbCode || '';
+      const existingLink = ord.trackingUrl || '';
+
+      openModal('Dispatch Parcel & Share AWB — #' + ord.orderNumber, `
+        <form onsubmit="saveDispatchAndSendWhatsApp(event, '${ord.id}', true)" class="space-y-4">
+          <div class="p-3.5 rounded-xl bg-alabaster border border-sand text-xs space-y-1">
+            <p class="font-bold text-charcoal">Customer: ${escapeHtml(ord.customerName)} (${escapeHtml(ord.customerPhone || 'No phone')})</p>
+            <p class="text-muted leading-snug">${escapeHtml(ord.customerAddress)}</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-semibold text-charcoal mb-1">Private Courier Service *</label>
+              <input
+                id="disp-courier-name"
+                type="text"
+                required
+                value="${escapeHtml(existingCourier)}"
+                placeholder="e.g., DTDC, Professional Courier, Bluedart"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-charcoal mb-1">AWB / Parcel Tracking Code *</label>
+              <input
+                id="disp-awb-code"
+                type="text"
+                required
+                value="${escapeHtml(existingAwb)}"
+                placeholder="e.g., D729481029 or BLR994821"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-burgundy/50 bg-alabaster text-sm font-bold uppercase text-burgundy focus:outline-none focus:border-burgundy"
+              />
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-charcoal mb-1">Courier Tracking Website Link (Optional)</label>
+              <input
+                id="disp-tracking-url"
+                type="url"
+                value="${escapeHtml(existingLink)}"
+                placeholder="https://www.dtdc.in/tracking.asp (Optional)"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-xs focus:outline-none focus:border-burgundy"
+              />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-sand">
+            <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-sand text-xs font-semibold text-charcoal hover:bg-alabaster">
+              Cancel
+            </button>
+            <button type="button" onclick="saveDispatchOnly('${ord.id}')" class="px-4 py-2.5 rounded-xl border border-burgundy/30 bg-blush text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition">
+              Save Dispatched Only
+            </button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition shadow-sm">
+              Save &amp; Send AWB on WhatsApp
+            </button>
+          </div>
+        </form>
+      `);
+    }
+
+    async function applyDispatchDetails(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return null;
+
+      const courierName = (document.getElementById('disp-courier-name')?.value || '').trim() || 'Private Courier';
+      const awbCode = (document.getElementById('disp-awb-code')?.value || '').trim().toUpperCase();
+      const trackingUrl = (document.getElementById('disp-tracking-url')?.value || '').trim();
+
+      if (!awbCode) {
+        showToast('Please enter the AWB / Parcel Tracking Code.', 'error');
+        return null;
+      }
+
       ord.status = 'Dispatched';
-      ord.dispatchedAt = new Date().toISOString();
+      ord.courierName = courierName;
+      ord.awbCode = awbCode;
+      ord.trackingUrl = trackingUrl;
+      ord.dispatchedAt = ord.dispatchedAt || new Date().toISOString();
+
       await pushOnlineOrderToCloud(ord);
+      closeModal();
       renderCurrentView();
-      showToast(`Order #${ord.orderNumber} marked as Dispatched!`);
+      return ord;
+    }
+
+    async function saveDispatchOnly(orderId) {
+      const ord = await applyDispatchDetails(orderId);
+      if (ord) {
+        showToast(`Order #${ord.orderNumber} marked Dispatched (AWB: ${ord.awbCode})!`);
+      }
+    }
+
+    async function saveDispatchAndSendWhatsApp(event, orderId) {
+      event.preventDefault();
+      const ord = await applyDispatchDetails(orderId);
+      if (!ord) return;
+      showToast(`Order #${ord.orderNumber} Dispatched! Opening WhatsApp with AWB...`);
+      sendAwbWhatsAppMessage(ord.id);
+    }
+
+    function sendAwbWhatsAppMessage(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+      const s = state.settings;
+      const digits = String(ord.customerPhone || '').replace(/\D/g, '');
+      const phoneParam = digits.length === 10 ? '91' + digits : digits;
+
+      const itemsSummary = (ord.items || [])
+        .map(it => `- ${it.name}${it.variant ? ' (' + it.variant + ')' : ''} x ${it.qty}`)
+        .join('\n');
+
+      const msg =
+        `Namaste ${ord.customerName || 'Valued Customer'}! \u{1F64F}\u{2728}\n\n` +
+        `Your *${s.storeName}* parcel for Order *#${ord.orderNumber}* has been *DISPATCHED* from Ballari!\n\n` +
+        `\u{1F69A} *Courier Partner:* ${ord.courierName || 'Private Courier'}\n` +
+        `\u{1F4E6} *AWB / Parcel Code:* *${ord.awbCode || 'N/A'}*\n` +
+        (ord.trackingUrl ? `\u{1F517} *Track Parcel:* ${ord.trackingUrl}\n` : '') +
+        (ord.generatedInvoiceNumber ? `\u{1F9FE} *Tax Invoice #:* ${ord.generatedInvoiceNumber}\n` : '') +
+        `\n*Items Dispatched:*\n${itemsSummary}\n\n` +
+        `\u{1F4CD} *Delivery Address:* ${ord.customerAddress}\n\n` +
+        `Thank you for shopping with *${s.storeName}*! \u{1F338}`;
+
+      const encoded = encodeURIComponent(msg);
+      const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+      window.open(waUrl, '_blank', 'noopener');
+    }
+
+    function markOnlineOrderDispatched(orderId) {
+      openDispatchAwbModal(orderId);
     }
 
     async function sendOnlineOrderBillAndDispatchWhatsApp(orderId) {
@@ -2730,22 +2836,26 @@
       const phoneParam = digits.length === 10 ? '91' + digits : digits;
 
       const itemsSummary = (ord.items || [])
-        .map(it => `• ${it.name}${it.variant ? ' (' + it.variant + ')' : ''} × ${it.qty}`)
+        .map(it => `- ${it.name}${it.variant ? ' (' + it.variant + ')' : ''} x ${it.qty}`)
         .join('\n');
 
       const shipLine = Number(ord.shippingCharge) > 0
-        ? `🚚 *Courier Shipping:* ${formatINR(ord.shippingCharge)} (${ord.shippingZoneLabel || 'Private Courier from Ballari'})\n`
-        : `🚚 *Courier Shipping:* FREE\n`;
+        ? `\u{1F69A} *Courier Shipping:* ${formatINR(ord.shippingCharge)} (${ord.shippingZoneLabel || 'Private Courier from Ballari'})\n`
+        : `\u{1F69A} *Courier Shipping:* FREE\n`;
+
+      const awbLine = ord.awbCode
+        ? `\u{1F4E8} *Courier & AWB Code:* ${ord.courierName || 'Private Courier'} — *${ord.awbCode}*\n`
+        : `Your parcel is being dispatched from Ballari shortly. We will share your courier AWB tracking code here.\n`;
 
       const msg =
-        `Namaste ${ord.customerName || 'Valued Customer'}! 🙏✨\n\n` +
+        `Namaste ${ord.customerName || 'Valued Customer'}! \u{1F64F}\u{2728}\n\n` +
         `Your payment (UTR: *${ord.utrNumber}*) for *${s.storeName}* Online Order *#${ord.orderNumber}* (${formatINR(ord.grandTotal)}) has been verified!\n\n` +
-        (ord.generatedInvoiceNumber ? `🧾 *Tax Invoice #:* ${ord.generatedInvoiceNumber} (PDF attached)\n` : '') +
-        `📦 *Items:*\n${itemsSummary}\n` +
+        (ord.generatedInvoiceNumber ? `\u{1F9FE} *Tax Invoice #:* ${ord.generatedInvoiceNumber} (PDF attached)\n` : '') +
+        `\u{1F4E6} *Items:*\n${itemsSummary}\n` +
         shipLine +
-        `\n📍 *Shipping Address:* ${ord.customerAddress}\n` +
-        `Your parcel is being dispatched from Ballari shortly. We will share your courier tracking link here.\n\n` +
-        `Thank you for shopping with *${s.storeName}*! 🌸`;
+        `\n\u{1F4CD} *Shipping Address:* ${ord.customerAddress}\n` +
+        awbLine +
+        `\nThank you for shopping with *${s.storeName}*! \u{1F338}`;
 
       const encoded = encodeURIComponent(msg);
       const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
@@ -2792,7 +2902,8 @@
           (o.orderNumber && o.orderNumber.toLowerCase().includes(q)) ||
           (o.customerName && o.customerName.toLowerCase().includes(q)) ||
           (o.customerPhone && o.customerPhone.toLowerCase().includes(q)) ||
-          (o.utrNumber && o.utrNumber.toLowerCase().includes(q));
+          (o.utrNumber && o.utrNumber.toLowerCase().includes(q)) ||
+          (o.awbCode && o.awbCode.toLowerCase().includes(q));
         return matchStatus && matchSearch;
       });
 
@@ -2803,7 +2914,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">Online Storefront Orders</h2>
-              <p class="text-xs text-muted mt-0.5">Verify customer PhonePe UPI UTR numbers, generate official GST bills, and send dispatch updates on WhatsApp.</p>
+              <p class="text-xs text-muted mt-0.5">Verify customer PhonePe UPI UTR numbers, generate official GST bills, and send AWB parcel tracking codes on WhatsApp.</p>
             </div>
             <div class="flex items-center gap-2">
               <span class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">
@@ -2835,7 +2946,7 @@
                 type="text"
                 value="${escapeHtml(onlineOrdersSearch)}"
                 oninput="setOnlineOrdersSearch(this.value)"
-                placeholder="Search by Order # (ORD-...), UTR Number, Customer Name, or Mobile..."
+                placeholder="Search by Order # (ORD-...), UTR Number, AWB Code, Customer Name, or Mobile..."
                 class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
               />
             </div>
@@ -2864,6 +2975,7 @@
                             <span class="font-serif text-lg font-bold text-burgundy">#${escapeHtml(ord.orderNumber)}</span>
                             <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${badgeClass}">${escapeHtml(ord.status)}</span>
                             ${ord.generatedInvoiceNumber ? `<span class="px-2.5 py-0.5 rounded-full bg-blush text-burgundy text-[11px] font-bold">Bill: ${escapeHtml(ord.generatedInvoiceNumber)}</span>` : ''}
+                            ${ord.awbCode ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">AWB: ${escapeHtml(ord.awbCode)} (${escapeHtml(ord.courierName || 'Courier')})</span>` : ''}
                           </div>
                           <p class="text-xs text-muted mt-1">
                             Placed on <strong>${new Date(ord.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong> • Stock already deducted
@@ -2886,9 +2998,10 @@
                         </div>
 
                         <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-1">
-                          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">UPI Payment Reference</p>
+                          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">UPI Payment &amp; Parcel Tracking</p>
                           <p class="text-sm font-bold text-charcoal">UTR / Txn ID: <span class="text-emerald-700 select-all">${escapeHtml(ord.utrNumber)}</span></p>
                           <p class="text-muted">Paid to Merchant UPI: <strong>${escapeHtml(ord.upiIdPaidTo || state.settings.upiId)}</strong></p>
+                          ${ord.awbCode ? `<p class="text-burgundy font-semibold pt-0.5">Dispatched via ${escapeHtml(ord.courierName || 'Private Courier')} • AWB: <span class="select-all font-bold">${escapeHtml(ord.awbCode)}</span></p>` : ''}
                         </div>
                       </div>
 
@@ -2933,13 +3046,15 @@
                              </button>`
                         }
                         <button type="button" onclick="sendOnlineOrderBillAndDispatchWhatsApp('${ord.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition shadow-sm">
-                          WhatsApp Customer Bill &amp; Dispatch
+                          WhatsApp Customer Bill
                         </button>
                         ${!isDispatched
-                          ? `<button type="button" onclick="markOnlineOrderDispatched('${ord.id}')" class="px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-charcoal text-xs font-semibold hover:bg-blush transition">
-                               Mark Dispatched
+                          ? `<button type="button" onclick="openDispatchAwbModal('${ord.id}')" class="px-3.5 py-2 rounded-xl border border-burgundy/35 bg-blush text-burgundy text-xs font-bold hover:bg-burgundy hover:text-white transition">
+                               Mark Dispatched &amp; Send AWB
                              </button>`
-                          : ''
+                          : `<button type="button" onclick="openDispatchAwbModal('${ord.id}')" class="px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition">
+                               Edit / Resend AWB (${escapeHtml(ord.awbCode || 'Tracking')})
+                             </button>`
                         }
                         <button type="button" onclick="deleteOnlineOrder('${ord.id}')" class="px-3 py-2 rounded-xl text-xs font-medium text-red-700 hover:bg-red-50 transition">
                           Delete
@@ -3443,8 +3558,8 @@
         </div>
       `;
     }
-// =========================================================================
-    // INVENTORY & PRICING VIEW (1600px HD PHOTO + 600px SHARP THUMBNAILS)
+    // =========================================================================
+    // INVENTORY & PRICING VIEW (2048px HD PHOTO + 1000px RETINA THUMBNAILS)
     // =========================================================================
     function setInvSearch(val) { invSearch = val; renderCurrentView(); }
     function setInvCategory(cat) { invCategory = cat; renderCurrentView(); }
@@ -3519,8 +3634,8 @@
                 ${renderItemImagePreviewHtml(pendingItemThumb || pendingItemImage)}
               </div>
               <div class="min-w-0">
-                <p class="text-xs font-semibold text-charcoal">1600px HD WebP Photo + 600px Sharp Thumbnail</p>
-                <p class="text-[11px] text-muted leading-snug mt-0.5">Multi-step sharpened for crisp Retina cards &amp; fast storefront loading.</p>
+                <p class="text-xs font-semibold text-charcoal">2048px HD WebP Photo + 1000px Retina Thumbnail</p>
+                <p class="text-[11px] text-muted leading-snug mt-0.5">High-DPI bicubic scaling for grain-free storefront cards &amp; fast loading.</p>
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -3618,7 +3733,7 @@
     async function handleItemImageUpload(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
-      showToast('Optimizing to 1600px HD WebP & 600px sharp thumbnail...');
+      showToast('Optimizing to 2048px HD WebP & 1000px Retina thumbnail...');
       try {
         const nameHint = (document.getElementById('item-name')?.value || file.name || 'product').trim();
         const res = await processProductImageUpload(file, nameHint);
@@ -3631,7 +3746,7 @@
         if (clearBtn) clearBtn.classList.remove('hidden');
         const kb = Math.max(1, Math.round((res.bytes || 0) / 1024));
         showToast(res.viaCloud
-          ? `1600px HD WebP uploaded (${res.width}×${res.height}px, ${kb} KB)!`
+          ? `2048px HD WebP uploaded (${res.width}×${res.height}px, ${kb} KB)!`
           : `Optimized WebP ready (${res.width}×${res.height}px, ${kb} KB)!`);
       } catch (err) {
         showToast('Please select a valid image file.', 'error');
@@ -3653,7 +3768,7 @@
       if (!file) return;
       const item = state.inventory.find(i => i.id === itemId);
       if (!item) return;
-      showToast('Optimizing to 1600px HD WebP...');
+      showToast('Optimizing to 2048px HD WebP...');
       try {
         const res = await processProductImageUpload(file, item.name || item.id);
         item.imageUrl = res.url;
@@ -3664,7 +3779,7 @@
         previewProductImage(itemId);
         const kb = Math.max(1, Math.round((res.bytes || 0) / 1024));
         showToast(res.viaCloud
-          ? `1600px HD WebP saved (${res.width}×${res.height}px, ${kb} KB)!`
+          ? `2048px HD WebP saved (${res.width}×${res.height}px, ${kb} KB)!`
           : `Updated WebP photo (${res.width}×${res.height}px, ${kb} KB)!`);
       } catch (err) {
         showToast('Could not process image file.', 'error');
@@ -3829,14 +3944,14 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">Inventory &amp; Internal Pricing</h2>
-              <p class="text-xs text-muted mt-0.5">Grid uses crisp 600px Retina thumbnails; click any photo to open <strong>1600px HD embroidery zoom</strong>.</p>
+              <p class="text-xs text-muted mt-0.5">Grid uses 1000px Retina thumbnails; click any photo to open <strong>2048px HD embroidery zoom</strong>.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
               <button
                 type="button"
                 onclick="optimizeAllExistingPhotos()"
                 class="px-3.5 py-2.5 rounded-xl border border-sand bg-white text-charcoal text-xs font-semibold hover:bg-blush hover:text-burgundy transition shadow-sm flex items-center gap-1.5"
-                title="Compress older large photos into crisp 1600px HD WebP + fast thumbnails for Admin & Storefront"
+                title="Compress older large photos into crisp 2048px HD WebP + 1000px Retina thumbnails for Admin & Storefront"
               >
                 <span>⚡ Optimize Photos (HD WebP)</span>
                 ${unoptimizedPhotoCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">${unoptimizedPhotoCount}</span>` : ''}
@@ -3917,7 +4032,7 @@
                             <td class="px-4 py-3">
                               <div class="flex items-center gap-3">
                                 ${thumbSrc
-                                  ? `<button type="button" onclick="previewProductImage('${item.id}')" title="Open 1600px HD Photo" class="shrink-0 focus:outline-none">
+                                  ? `<button type="button" onclick="previewProductImage('${item.id}')" title="Open 2048px HD Photo" class="shrink-0 focus:outline-none">
                                        <img src="${thumbSrc}" loading="lazy" decoding="async" alt="${escapeHtml(item.name)}" class="w-14 h-14 rounded-xl object-contain bg-white p-0.5 border border-sand hover:ring-2 hover:ring-burgundy/40 transition" />
                                      </button>`
                                   : `<div class="w-14 h-14 rounded-xl bg-alabaster border border-sand flex items-center justify-center text-[10px] font-bold text-muted uppercase shrink-0">${escapeHtml(normCat.slice(0, 2))}</div>`
@@ -4140,8 +4255,8 @@
       const phoneParam = digits.length === 10 ? '91' + digits : digits;
 
       const shortNote =
-        `Namaste ${bill.customerName || 'Valued Customer'}! 🙏\n` +
-        `Please find your *${s.storeName}* invoice *#${bill.invoiceNumber}* (${formatINR(bill.grandTotal)}) attached as a PDF. ✨`;
+        `Namaste ${bill.customerName || 'Valued Customer'}! \u{1F64F}\n` +
+        `Please find your *${s.storeName}* invoice *#${bill.invoiceNumber}* (${formatINR(bill.grandTotal)}) attached as a PDF. \u{2728}`;
       const encodedNote = encodeURIComponent(shortNote);
       const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encodedNote}` : `https://wa.me/?text=${encodedNote}`;
 
@@ -4838,7 +4953,6 @@
             Changes to items or quantities will <strong>automatically restore removed units</strong> and <strong>deduct newly added units</strong> in your Inventory &amp; Cloud Sync.
           </div>
 
-          <!-- Bill # & Metadata -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label class="block text-[11px] font-semibold text-charcoal mb-1">Bill / Invoice No. *</label>
@@ -4913,7 +5027,6 @@
             <input type="checkbox" ${editBillDraft.gstRemoved ? 'checked' : ''} onchange="editBillToggleGst(this.checked)" class="w-4 h-4 accent-burgundy rounded cursor-pointer" />
           </label>
 
-          <!-- Current Items on Bill -->
           <div class="space-y-2">
             <div class="flex items-center justify-between">
               <h4 class="font-serif text-sm font-bold text-charcoal">Items on this Bill (${editBillDraft.items.length})</h4>
@@ -4968,7 +5081,6 @@
             }
           </div>
 
-          <!-- Add Item From Inventory -->
           <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-2.5">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h4 class="text-xs font-bold text-charcoal">+ Add Item from Inventory</h4>
@@ -4986,7 +5098,6 @@
             </div>
           </div>
 
-          <!-- Discount & Totals -->
           <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-1.5 text-xs">
             <div class="flex items-center justify-between gap-2 text-muted">
               <span>Bill Discount (Pre-GST):</span>
@@ -5071,8 +5182,6 @@
         const originalBill = state.bills[originalBillIdx];
         const summary = computeEditBillSummary();
 
-        // Compute net stock delta per inventory itemId:
-        // positive delta => deduct from stock; negative delta => restore to stock
         const newQtyByInvId = {};
         summary.lines.forEach(l => {
           if (l.itemId) newQtyByInvId[l.itemId] = (newQtyByInvId[l.itemId] || 0) + (Number(l.qty) || 0);
@@ -5115,7 +5224,6 @@
           }
         }
 
-        // Preserve original timestamp if date wasn't changed
         let updatedCreatedAt = originalBill.createdAt;
         if (editBillDraft.billDate && editBillDraft.billDate !== editBillDraft.originalDateStr) {
           const origDateObj = new Date(originalBill.createdAt);
@@ -5152,7 +5260,6 @@
         state.bills[originalBillIdx] = updatedBill;
         state.bills.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-        // Keep linked Online Order invoice # in sync if renamed
         if (updatedBill.onlineOrderNumber && newInvNo !== editBillDraft.originalInvoiceNumber) {
           const linkedOrder = (state.onlineOrders || []).find(o => o.generatedBillId === updatedBill.id);
           if (linkedOrder) {
@@ -5163,7 +5270,6 @@
 
         await pushBillToCloud(updatedBill);
 
-        // Recalculate Next Bill # based on highest bill number
         state.settings.nextInvoiceNumber = computeNextInvoiceNumberFromBills();
         await pushSettingsToCloud();
         if (stockChanged) schedulePublicCatalogPublish(250);
@@ -5762,13 +5868,12 @@
             <p class="text-xs text-muted mt-0.5">Optimize store photos for fast loading, upload official collection lookbook banners, configure 2026 GST rules, GSTR-1 summaries, Face ID, Store PIN, and live sync.</p>
           </div>
 
-          <!-- Performance & Photo Optimization Card -->
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <span class="text-[10px] font-bold uppercase tracking-wider text-gold">Speed Boost for First-Time &amp; Returning Visitors</span>
               <h3 class="font-serif text-lg font-bold text-charcoal">1-Click Photo Optimizer &amp; Fast Storefront Snapshot</h3>
               <p class="text-xs text-muted mt-1 leading-relaxed">
-                Shrinks heavy camera photos into crisp <strong>1600px HD WebP</strong> + sharp <strong>600px Retina thumbnails</strong>, and publishes a single lightweight catalog snapshot so first-time storefront visitors load in milliseconds.
+                Upgrades photos to crisp <strong>2048px HD WebP</strong> + <strong>1000px Retina thumbnails</strong>, and publishes a single lightweight catalog snapshot so first-time storefront visitors load in milliseconds.
               </p>
             </div>
             <div class="flex flex-wrap gap-2 shrink-0">
@@ -5781,12 +5886,11 @@
             </div>
           </div>
 
-          <!-- Owner-Only Storefront Lookbook Slides Uploader -->
           <form onsubmit="saveLookbookSlidesTextForm(event)" class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-sand">
               <div>
                 <span class="text-[10px] font-bold uppercase tracking-wider text-gold">Owner-Controlled Customer Storefront</span>
-                <h3 class="font-serif text-lg font-bold text-charcoal">Storefront Lookbook Carousel Slides (1600px HD WebP)</h3>
+                <h3 class="font-serif text-lg font-bold text-charcoal">Storefront Lookbook Carousel Slides (1800px HD WebP)</h3>
                 <p class="text-xs text-muted mt-0.5">Upload the official banner photos for each of the 5 collections. Only you (the Owner) can update these, and they sync live to your customer storefront.</p>
               </div>
             </div>
@@ -5989,7 +6093,7 @@
               </div>
               <div>
                 <label class="block text-xs font-semibold text-charcoal mb-1">PhonePe Merchant UPI ID (Storefront Checkout)</label>
-                <input id="set-upi-id" type="text" value="${escapeHtml(s.upiId || OFFICIAL_DEFAULTS.upiId)}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm font-semibold text-burgundy" />
+                <input id="set-upi-id" type="text" value="${escapeHtml(s.upiId || OFFICIAL_UPI_ID)}" class="w-full px-3.5 py-2.5 rounded-xl border border-sand text-sm font-semibold text-burgundy" />
               </div>
               <div>
                 <label class="block text-xs font-semibold text-charcoal mb-1">Merchant Category Code (MCC)</label>
@@ -6339,6 +6443,10 @@
       setOnlineOrdersSearch,
       setOnlineOrdersStatusFilter,
       verifyOnlineOrderAndGenerateBill,
+      openDispatchAwbModal,
+      saveDispatchOnly,
+      saveDispatchAndSendWhatsApp,
+      sendAwbWhatsAppMessage,
       markOnlineOrderDispatched,
       sendOnlineOrderBillAndDispatchWhatsApp,
       deleteOnlineOrder,
