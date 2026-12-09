@@ -1,4 +1,3189 @@
-// =========================================================================
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>House of Akruthi — Live Cloud Inventory &amp; Billing</title>
+
+  <!-- Apply saved Dark Mode before first paint to prevent any white flash -->
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('hoa_dark_mode_v1') === '1') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Brand Favicon matching House of Akruthi Logo -->
+  <link id="hoa-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='60' fill='%23F29595'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%23FCE27C' stroke-width='1.8'/%3E%3Ctext x='60' y='76' text-anchor='middle' font-family='Georgia,serif' font-size='48' font-weight='500' fill='%23FCE27C'%3EA%3C/text%3E%3C/svg%3E" />
+
+  <!-- Google Fonts: Cinzel (Logo Serif), Playfair Display & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2pdf.js for direct PDF download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            burgundy: '#6B1D35',
+            'burgundy-dark': '#521427',
+            gold: '#B08A48',
+            alabaster: '#FFF5F7',
+            sand: '#F2D8DF',
+            charcoal: '#2A2422',
+            muted: '#746763',
+            blush: '#FCE7EC',
+            brandpink: '#F29595',
+            brandgold: '#FCE27C',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+            logo: ['Cinzel', 'Playfair Display', 'Georgia', 'serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #FFF5F7;
+      color: #2A2422;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #FFF5F7; }
+    ::-webkit-scrollbar-thumb { background: #E5BFC9; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #B08A48; }
+
+    /* Shimmer Skeleton Loader for instant startup without flashing zeros */
+    @keyframes hoaShimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .hoa-skeleton {
+      background: linear-gradient(90deg, #F4E4E8 25%, #FFF5F7 50%, #F4E4E8 75%);
+      background-size: 200% 100%;
+      animation: hoaShimmer 1.35s infinite linear;
+      border-radius: 0.5rem;
+    }
+    html.dark .hoa-skeleton {
+      background: linear-gradient(90deg, #271F24 25%, #382B33 50%, #271F24 75%);
+      background-size: 200% 100%;
+    }
+
+    /* Dark Mode Theme Overrides (Preserves pure white invoices & PDFs) */
+    html.dark body {
+      background-color: #141013 !important;
+      color: #F5ECEF !important;
+    }
+    html.dark ::-webkit-scrollbar-track { background: #141013; }
+    html.dark ::-webkit-scrollbar-thumb { background: #4A3842; }
+    html.dark .bg-alabaster,
+    html.dark .bg-alabaster\/90,
+    html.dark .bg-alabaster\/95,
+    html.dark .bg-alabaster\/70,
+    html.dark .bg-alabaster\/60 {
+      background-color: #141013 !important;
+    }
+    html.dark .bg-white,
+    html.dark .bg-white\/95,
+    html.dark .bg-white\/75 {
+      background-color: #1D171B !important;
+    }
+    html.dark .bg-blush,
+    html.dark .bg-blush\/60,
+    html.dark .bg-blush\/50 {
+      background-color: #2D1E26 !important;
+    }
+    html.dark .border-sand,
+    html.dark .border-sand\/80,
+    html.dark .border-sand\/70,
+    html.dark .border-sand\/60,
+    html.dark .divide-sand\/70 > :not([hidden]) ~ :not([hidden]),
+    html.dark .divide-sand\/60 > :not([hidden]) ~ :not([hidden]) {
+      border-color: #3D2E36 !important;
+    }
+    html.dark .text-charcoal { color: #F5ECEF !important; }
+    html.dark .text-muted { color: #B8A6AE !important; }
+    html.dark .text-burgundy { color: #F295A8 !important; }
+    html.dark .bg-burgundy { background-color: #8B2645 !important; }
+    html.dark .bg-burgundy:hover,
+    html.dark .hover\:bg-burgundy-dark:hover { background-color: #A12D50 !important; }
+    html.dark .hover\:bg-alabaster:hover,
+    html.dark .hover\:bg-alabaster\/60:hover { background-color: #271F24 !important; }
+    html.dark .hover\:bg-blush:hover { background-color: #36242E !important; }
+    html.dark input,
+    html.dark select,
+    html.dark textarea {
+      background-color: #271F24 !important;
+      color: #F5ECEF !important;
+      border-color: #4A3842 !important;
+    }
+    html.dark input::placeholder,
+    html.dark textarea::placeholder { color: #8C7A82 !important; }
+    html.dark .bg-emerald-50 {
+      background-color: #132A22 !important;
+      border-color: #1E4D3B !important;
+    }
+    html.dark .text-emerald-950,
+    html.dark .text-emerald-800 { color: #A7F3D0 !important; }
+    html.dark .text-emerald-700 { color: #34D399 !important; }
+    html.dark .text-amber-700,
+    html.dark .text-amber-800 { color: #FCD34D !important; }
+    html.dark .text-rose-700 { color: #FB7185 !important; }
+    html.dark .bg-amber-100 {
+      background-color: #3A2C14 !important;
+      color: #FDE68A !important;
+    }
+    html.dark .bg-red-50 {
+      background-color: #2E1519 !important;
+      border-color: #5C232C !important;
+    }
+    html.dark .text-red-700,
+    html.dark .text-red-600 { color: #FCA5A5 !important; }
+
+    /* Strictly keep Invoices & Print Stage pure white with dark ink */
+    html.dark #invoice-printable-sheet,
+    html.dark #invoice-printable-sheet *,
+    html.dark #print-stage,
+    html.dark #print-stage * {
+      color: inherit;
+    }
+    html.dark #invoice-printable-sheet {
+      background-color: #ffffff !important;
+      color: #2A2422 !important;
+      border-color: #F2D8DF !important;
+    }
+
+    #print-stage {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body > *:not(#print-stage) {
+        display: none !important;
+      }
+      #print-stage {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        background: #ffffff !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row bg-alabaster text-charcoal antialiased">
+
+  <!-- Mobile Top Header -->
+  <header class="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-sand px-4 py-3 flex items-center justify-between shadow-sm">
+    <div class="flex items-center gap-2.5">
+      <button onclick="toggleSidebar(true)" class="p-2 rounded-xl text-charcoal hover:bg-alabaster focus:outline-none" aria-label="Open Menu">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="hoa-logo-slot shrink-0" data-logo-size="w-9 h-9"></div>
+      <div>
+        <h1 class="font-serif font-bold text-base text-burgundy leading-tight store-name-display">House of Akruthi</h1>
+        <p class="text-[10px] text-muted tracking-wide uppercase">Cloud Sync &amp; GST Billing</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button type="button" onclick="toggleDarkMode()" title="Toggle Dark Mode" class="hoa-theme-toggle-btn p-2 rounded-xl border border-sand text-charcoal hover:bg-alabaster transition" aria-label="Toggle Dark Mode">
+        <span class="hoa-theme-icon"></span>
+      </button>
+      <button onclick="lockApp()" title="Lock Store" class="p-2 rounded-xl border border-sand text-charcoal hover:bg-alabaster transition" aria-label="Lock Store">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+      </button>
+      <button onclick="switchView('billing')" class="px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-medium shadow-sm hover:bg-burgundy-dark transition">
+        + New Bill
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-charcoal/40 backdrop-blur-[1px] z-40 hidden lg:hidden"></div>
+
+  <!-- Sidebar Navigation -->
+  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-72 bg-white border-r border-sand flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out shadow-xl lg:shadow-none">
+    <div class="overflow-y-auto">
+      <!-- Brand Header -->
+      <div class="px-5 py-5 border-b border-sand flex items-start justify-between gap-2">
+        <div class="w-full">
+          <div class="flex items-center gap-3">
+            <div class="hoa-logo-slot shrink-0" data-logo-size="w-12 h-12"></div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-gold inline-block"></span>
+                <span class="text-[9px] font-semibold tracking-[0.18em] uppercase text-gold">Owner Admin Portal</span>
+              </div>
+              <h1 class="font-serif text-lg font-bold text-burgundy mt-0.5 leading-tight store-name-display">House of Akruthi</h1>
+            </div>
+          </div>
+          <p class="text-[10px] italic text-gold mt-2 store-tagline-display">Designed for the Divine in You</p>
+          <p class="text-[11px] text-muted mt-0.5 leading-snug">Kurtas, Kurta Sets, Traditional Wear, Hair Clutches &amp; Bracelet &amp; Minimal Chain</p>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 text-muted hover:text-charcoal rounded-lg shrink-0" aria-label="Close Menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="p-3 space-y-1">
+        <button onclick="switchView('dashboard')" data-nav="dashboard" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          <span>Dashboard</span>
+        </button>
+
+        <button onclick="switchView('billing')" data-nav="billing" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/></svg>
+            <span>New Bill (GST)</span>
+          </span>
+          <span id="nav-cart-badge" class="hidden px-2 py-0.5 text-[11px] font-semibold rounded-full bg-burgundy text-white">0</span>
+        </button>
+
+        <button onclick="switchView('inventory')" data-nav="inventory" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+            <span>Inventory &amp; Pricing</span>
+          </span>
+          <span id="nav-lowstock-badge" class="hidden px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-800">0</span>
+        </button>
+
+        <button onclick="switchView('bills')" data-nav="bills" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            <span>Bill History</span>
+          </span>
+          <span id="nav-bills-count" class="text-xs text-muted font-medium">0</span>
+        </button>
+
+        <button onclick="switchView('online-orders')" data-nav="online-orders" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+            <span>Online Orders</span>
+          </span>
+          <span id="nav-online-orders-badge" class="hidden px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-100 text-emerald-800">0</span>
+        </button>
+
+        <button onclick="switchView('customers')" data-nav="customers" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span>Customers</span>
+          </span>
+          <span id="nav-customers-count" class="text-xs text-muted font-medium">0</span>
+        </button>
+
+        <button onclick="switchView('expenses')" data-nav="expenses" class="nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>Expenses &amp; Overheads</span>
+          </span>
+        </button>
+
+        <button onclick="switchView('settings')" data-nav="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>Settings, PIN &amp; Sync</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Cloud Sync & Lock Footer -->
+    <div class="p-4 border-t border-sand bg-alabaster/90 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs text-muted min-w-0">
+          <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+          <span id="cloud-status-text" class="truncate">Connecting Sync...</span>
+        </div>
+        <button onclick="lockApp()" class="px-2.5 py-1 rounded-lg border border-sand bg-white text-[11px] font-semibold text-charcoal hover:bg-blush hover:text-burgundy transition shrink-0">
+          Lock
+        </button>
+      </div>
+      <p class="text-[11px] text-muted/80">Cost prices are hidden on bills &amp; receipts.</p>
+      <div class="pt-1.5 border-t border-sand/60 text-[10px] text-muted">
+        Created by <strong class="text-charcoal">Sachin Patil</strong> • <a href="tel:9591242221" class="font-semibold text-burgundy hover:underline">9591242221</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 min-w-0 flex flex-col justify-between">
+    <!-- Desktop Top-Right Utility Bar with Dark Mode Toggle -->
+    <div class="hidden lg:flex items-center justify-end gap-2.5 px-8 pt-5 pb-0 max-w-7xl mx-auto w-full">
+      <button
+        type="button"
+        onclick="toggleDarkMode()"
+        class="hoa-theme-toggle-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal hover:bg-blush transition shadow-sm"
+        title="Switch Light / Dark Mode"
+        aria-label="Toggle Dark Mode"
+      >
+        <span class="hoa-theme-icon"></span>
+        <span class="hoa-theme-label">Dark Mode</span>
+      </button>
+    </div>
+
+    <main class="p-4 sm:p-6 lg:p-8 lg:pt-5 max-w-7xl mx-auto w-full">
+      <div id="main-content"></div>
+    </main>
+
+    <!-- Clean Bottom Page Footer -->
+    <footer class="border-t border-sand/80 bg-white/75 px-4 py-3 text-center text-[11px] text-muted">
+      <span>House of Akruthi • Inventory &amp; GST Billing</span>
+      <span class="mx-2">|</span>
+      <span>Created by <strong class="text-charcoal">Sachin Patil</strong> • <a href="tel:9591242221" class="font-semibold text-burgundy hover:underline">9591242221</a></span>
+    </footer>
+  </div>
+
+  <!-- Generic Modal Container -->
+  <div id="app-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-charcoal/50 backdrop-blur-[2px]">
+    <div id="app-modal-panel" class="bg-white rounded-2xl border border-sand shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-sand flex items-center justify-between gap-4 bg-alabaster">
+        <h3 id="app-modal-title" class="font-serif text-lg font-bold text-charcoal"></h3>
+        <button onclick="closeModal()" class="p-1.5 rounded-lg text-muted hover:text-charcoal hover:bg-sand/50 transition" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="app-modal-body" class="p-5 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation Dialog Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-charcoal/55 backdrop-blur-[2px]">
+    <div class="bg-white rounded-2xl border border-sand shadow-2xl w-full max-w-md p-6">
+      <h3 id="confirm-title" class="font-serif text-lg font-bold text-charcoal">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-muted mt-2 leading-relaxed"></p>
+      <div id="confirm-extra" class="mt-3 hidden"></div>
+      <div class="flex justify-end gap-2.5 mt-6">
+        <button id="confirm-cancel-btn" onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl border border-sand text-sm font-medium text-charcoal hover:bg-alabaster transition">Cancel</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl bg-burgundy text-white text-sm font-medium hover:bg-burgundy-dark transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Owner PIN & Face ID Lock Screen -->
+  <div id="pin-lock-screen" class="fixed inset-0 z-[80] bg-alabaster/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+    <button
+      type="button"
+      onclick="toggleDarkMode()"
+      class="hoa-theme-toggle-btn fixed top-4 right-4 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal hover:bg-blush transition shadow-md"
+      title="Switch Light / Dark Mode"
+      aria-label="Toggle Dark Mode"
+    >
+      <span class="hoa-theme-icon"></span>
+      <span class="hoa-theme-label hidden sm:inline">Dark Mode</span>
+    </button>
+
+    <div class="bg-white rounded-3xl border border-sand shadow-2xl w-full max-w-sm p-6 sm:p-7 text-center">
+      <div class="flex justify-center mb-3">
+        <div class="hoa-logo-slot" data-logo-size="w-20 h-20"></div>
+      </div>
+      <h2 class="font-serif text-2xl font-bold text-burgundy store-name-display">House of Akruthi</h2>
+      <p class="text-xs italic text-gold mt-0.5 store-tagline-display">Designed for the Divine in You</p>
+      <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-alabaster border border-sand text-[11px] text-muted">
+        <span id="lock-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+        <span id="lock-sync-label">Connecting Sync...</span>
+      </div>
+      <p class="text-xs text-muted mt-3">Owner Access Only — Use <strong>Face ID</strong> or your <strong>Store PIN</strong>.</p>
+
+      <!-- Face ID / Biometric Quick Unlock Button -->
+      <div id="faceid-unlock-box" class="mt-3.5 hidden">
+        <button
+          type="button"
+          onclick="unlockWithFaceId()"
+          class="w-full py-2.5 px-4 rounded-2xl border-2 border-burgundy/25 bg-blush/60 hover:bg-blush text-burgundy text-xs font-bold flex items-center justify-center gap-2 transition"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 3H5a2 2 0 00-2 2v3m13-5h3a2 2 0 012 2v3M3 16v3a2 2 0 002 2h3m13-5v3a2 2 0 01-2 2h-3M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 005 0" />
+          </svg>
+          <span>Unlock with Face ID / Biometrics</span>
+        </button>
+        <div class="flex items-center gap-2 my-2.5">
+          <div class="h-px bg-sand flex-1"></div>
+          <span class="text-[10px] uppercase tracking-wider text-muted">or enter PIN</span>
+          <div class="h-px bg-sand flex-1"></div>
+        </div>
+      </div>
+
+      <div class="mt-3">
+        <input
+          id="pin-input"
+          type="password"
+          inputmode="numeric"
+          maxlength="6"
+          placeholder="••••"
+          onkeydown="if (event.key === 'Enter') verifyPinUnlock();"
+          class="w-full text-center tracking-[0.5em] text-2xl font-bold py-3 px-4 rounded-2xl border border-sand bg-alabaster text-burgundy focus:outline-none focus:border-burgundy"
+        />
+        <p id="pin-error-msg" class="text-xs text-red-600 font-medium mt-1.5 min-h-[1rem]"></p>
+      </div>
+
+      <!-- Touch Keypad for Mobile & Tablet -->
+      <div class="grid grid-cols-3 gap-2 mt-2">
+        <button type="button" onclick="appendPinDigit('1')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">1</button>
+        <button type="button" onclick="appendPinDigit('2')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">2</button>
+        <button type="button" onclick="appendPinDigit('3')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">3</button>
+        <button type="button" onclick="appendPinDigit('4')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">4</button>
+        <button type="button" onclick="appendPinDigit('5')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">5</button>
+        <button type="button" onclick="appendPinDigit('6')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">6</button>
+        <button type="button" onclick="appendPinDigit('7')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">7</button>
+        <button type="button" onclick="appendPinDigit('8')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">8</button>
+        <button type="button" onclick="appendPinDigit('9')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">9</button>
+        <button type="button" onclick="clearPinInput()" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-xs font-semibold text-muted transition">Clear</button>
+        <button type="button" onclick="appendPinDigit('0')" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-base font-semibold text-charcoal transition">0</button>
+        <button type="button" onclick="backspacePinDigit()" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-xs font-semibold text-charcoal transition">⌫</button>
+      </div>
+
+      <button type="button" onclick="verifyPinUnlock()" class="w-full mt-4 py-3 rounded-2xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-md">
+        Unlock Store
+      </button>
+
+      <p class="text-[10px] text-muted mt-4">Created by <strong>Sachin Patil</strong> • 9591242221</p>
+    </div>
+  </div>
+
+  <!-- Dedicated Top-Level Print Stage -->
+  <div id="print-stage"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, setDoc, deleteDoc, onSnapshot, collection, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+    // =========================================================================
+    // FIREBASE LIVE SYNC CONFIGURATION (houseofakruthiballari)
+    // =========================================================================
+    const SELF_HOSTED_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAzRwWxEKzaxNlOalWpJZphEwnK7JJjE8Q",
+      authDomain: "houseofakruthiballari.firebaseapp.com",
+      projectId: "houseofakruthiballari",
+      storageBucket: "houseofakruthiballari.firebasestorage.app",
+      messagingSenderId: "111402564622",
+      appId: "1:111402564622:web:f9eda2756d3e9e96d2d05f",
+    };
+
+    const LOCAL_CACHE_KEY = 'house_of_akruthi_cloud_cache_v3';
+    const LEGACY_CACHE_KEYS = ['house_of_akruthi_cloud_cache_v2', 'house_of_akruthi_cloud_cache_v1'];
+    const SYNC_CODE_STORAGE_KEY = 'house_of_akruthi_sync_code_v1';
+    const BIOMETRIC_CRED_STORAGE_KEY = 'house_of_akruthi_biometric_cred_v1';
+    const DARK_MODE_STORAGE_KEY = 'hoa_dark_mode_v1';
+
+    const CATEGORIES = ['Kurtas', 'Kurta Sets', 'Traditional Wear', 'Hair Clutches', 'Bracelet & Minimal Chain'];
+    const APPAREL_CATEGORIES = ['Kurtas', 'Kurta Sets', 'Traditional Wear'];
+    const GST_RATES = [0, 3, 5, 12, 18];
+    const EXPENSE_SPENDERS = ['G E AMRUTHA', 'ANUSHA'];
+    const EXPENSE_CATEGORIES = [
+      'Travel',
+      'Food',
+      'Stock Purchase',
+      'Packaging & Carry Bags',
+      'Courier & Shipping',
+      'Tailoring & Alterations',
+      'Shop Rent & Electricity',
+      'Instagram & Marketing Ads',
+      'Staff & Miscellaneous',
+    ];
+    const MAX_EXPENSE_PDF_BYTES = 10 * 1024 * 1024;
+    const MAX_INLINE_BASE64_CHARS = 700000;
+
+    const DEFAULT_CATEGORY_HSN = {
+      'Kurtas': '6206',
+      'Kurta Sets': '6204',
+      'Traditional Wear': '6211',
+      'Hair Clutches': '9615',
+      'Bracelet & Minimal Chain': '7117',
+    };
+
+    const DEFAULT_LOOKBOOK_SLIDES = [
+      { category: 'Kurta Sets', title: 'Kurta Sets', tag: 'Complete Ensembles', imageUrl: 'Kurta Sets.jpg' },
+      { category: 'Traditional Wear', title: 'Traditional Wear', tag: 'Occasion Edit', imageUrl: 'Traditional Wear.png' },
+      { category: 'Hair Clutches', title: 'Hair Clutches', tag: 'Styling Essentials', imageUrl: 'Hair Clutches.jpg' },
+      { category: 'Bracelet & Minimal Chain', title: 'Bracelet & Minimal Chain', tag: 'Minimal Gold Tone', imageUrl: 'Bracelet & Minimal Chain.jpg' },
+      { category: 'Kurtas', title: 'Kurtas', tag: 'Everyday & Festive', imageUrl: 'Kurtas.png' },
+    ];
+
+    const OFFICIAL_DEFAULTS = {
+      storeName: 'House of Akruthi',
+      tagline: 'Designed for the Divine in You',
+      gstin: '29AATFH2105A1ZO',
+      address: 'First Floor, Door No. 5, 4th Main, Guru Krupa Colony, Nehru Colony, Ballari - 583103, Karnataka',
+      phone: '9900812896 / 7349188521',
+      email: 'houseofakruthi@gmail.com',
+      instagram: '@houseofakruthi.official',
+      upiId: '8050320693@hdfc',
+      merchantCategoryCode: '5691',
+      bankName: 'HDFC Bank, Gandhi Nagar, Ballari',
+      bankAccount: '50200121284499',
+      bankIfsc: 'HDFC0005369',
+      invoicePrefix: 'HOA',
+      nextInvoiceNumber: 1004,
+      invoiceFooter: 'Thank you for shopping at House of Akruthi! Exchanges are accepted within 7 days of purchase, subject to stock availability and presentation of the original bill.',
+      storePin: '2026',
+      storeSyncCode: 'HOA-BALLARI-01',
+      enable2026GstSlabRule: true,
+    };
+
+    let state = null;
+    let currentView = 'dashboard';
+    let cart = [];
+    let billingDraft = {
+      customerName: '',
+      customerPhone: '',
+      customerGstin: '',
+      paymentMode: 'UPI / QR',
+    };
+    let billingSearch = '';
+    let billingCategory = 'All';
+    let billingSizeFilter = 'All';
+    let billingColorFilter = 'All';
+    let billingInStockOnly = false;
+    let removeGstOnBill = false;
+    let billDiscountType = 'flat';
+    let billDiscountInputVal = 0;
+
+    let invSearch = '';
+    let invCategory = 'All';
+    let invSizeFilter = 'All';
+    let invColorFilter = 'All';
+
+    let billsSearch = '';
+    let billsMonthFilter = 'ALL';
+    let billsFyFilter = 'ALL';
+
+    let onlineOrdersSearch = '';
+    let onlineOrdersStatusFilter = 'ALL';
+    const verifyingOrderIds = new Set();
+
+    let customersSearch = '';
+    let expensesMonthFilter = getCurrentMonthKey();
+    let expensesFyFilter = 'ALL';
+    let exportSelectedMonth = getCurrentMonthKey();
+    let activeInvoiceBillId = null;
+    let pendingItemImage = null;
+    let pendingExpensePdf = null;
+    let uploadingLookbookCategory = '';
+
+    let isUnlocked = false;
+    let storeSyncCode = localStorage.getItem(SYNC_CODE_STORAGE_KEY) || OFFICIAL_DEFAULTS.storeSyncCode;
+    let db = null;
+    let auth = null;
+    let storage = null;
+    let currentUser = null;
+    let cloudConnected = false;
+    let unsubSettings = null;
+    let unsubInventory = null;
+    let unsubBills = null;
+    let unsubOnlineOrders = null;
+    let unsubExpenses = null;
+
+    // Fast-load & batch-render flags
+    let isInitialCloudLoading = false;
+    let renderRafId = null;
+    let initialLoadedStreams = new Set();
+    let initialLoadTimeoutId = null;
+
+    // =========================================================================
+    // DARK MODE TOGGLE, RENDER BATCHING & NEXT BILL # FROM PREVIOUS BILLS
+    // =========================================================================
+    function isDarkMode() {
+      return document.documentElement.classList.contains('dark');
+    }
+
+    function updateDarkModeToggleButtons() {
+      const dark = isDarkMode();
+      const sunSvg = '<svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>';
+      const moonSvg = '<svg class="w-4 h-4 text-burgundy" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>';
+      document.querySelectorAll('.hoa-theme-icon').forEach(el => {
+        el.innerHTML = dark ? sunSvg : moonSvg;
+      });
+      document.querySelectorAll('.hoa-theme-label').forEach(el => {
+        el.textContent = dark ? 'Light Mode' : 'Dark Mode';
+      });
+    }
+
+    function toggleDarkMode() {
+      const nextDark = !isDarkMode();
+      document.documentElement.classList.toggle('dark', nextDark);
+      try { localStorage.setItem(DARK_MODE_STORAGE_KEY, nextDark ? '1' : '0'); } catch (e) {}
+      updateDarkModeToggleButtons();
+    }
+
+    function scheduleRender() {
+      if (renderRafId) return;
+      renderRafId = requestAnimationFrame(() => {
+        renderRafId = null;
+        renderCurrentView();
+      });
+    }
+
+    function extractBillNumberForPrefix(invoiceNumber, prefix) {
+      if (!invoiceNumber) return null;
+      const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const m = String(invoiceNumber).trim().match(new RegExp('^' + escapedPrefix + '-(\\d+)', 'i'));
+      if (m && m[1]) {
+        const parsed = parseInt(m[1], 10);
+        if (!isNaN(parsed) && parsed > 0) return parsed;
+      }
+      return null;
+    }
+
+    function computeNextInvoiceNumberFromBills() {
+      const prefix = ((state && state.settings && state.settings.invoicePrefix) || OFFICIAL_DEFAULTS.invoicePrefix || 'HOA').trim().toUpperCase();
+      const billsList = (state && Array.isArray(state.bills)) ? state.bills : [];
+      let maxNum = 0;
+
+      billsList.forEach(b => {
+        const num = extractBillNumberForPrefix(b && b.invoiceNumber, prefix);
+        if (num && num > maxNum) maxNum = num;
+      });
+
+      if (maxNum > 0) return maxNum + 1;
+      const fallback = Number(state && state.settings && state.settings.nextInvoiceNumber) || 1001;
+      return Math.max(1, fallback);
+    }
+
+    function syncNextInvoiceNumberFromBills() {
+      if (!state || !state.settings) return;
+      const computed = computeNextInvoiceNumberFromBills();
+      if (state.settings.nextInvoiceNumber !== computed) {
+        state.settings.nextInvoiceNumber = computed;
+        saveLocalCache();
+      }
+    }
+
+    // =========================================================================
+    // UTILITY FUNCTIONS & HELPERS
+    // =========================================================================
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function normalizeCategoryName(cat) {
+      if (cat === 'Kurtis') return 'Kurtas';
+      return cat || 'Kurtas';
+    }
+
+    function formatINR(num) {
+      const value = Number(num) || 0;
+      return '₹' + value.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    }
+
+    function formatINRCompact(num) {
+      const value = Number(num) || 0;
+      return '₹' + value.toLocaleString('en-IN', {
+        minimumFractionDigits: value % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2,
+      });
+    }
+
+    function generateId(prefix) {
+      return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    }
+
+    function getCurrentMonthKey() {
+      const now = new Date();
+      return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    }
+
+    function getMonthKeyFromDate(dateVal) {
+      if (!dateVal) return getCurrentMonthKey();
+      const d = new Date(dateVal);
+      if (isNaN(d.getTime())) return getCurrentMonthKey();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    }
+
+    function formatMonthLabel(monthKey) {
+      if (!monthKey || monthKey === 'ALL') return 'All Months';
+      const [y, m] = monthKey.split('-');
+      const d = new Date(Number(y), Number(m) - 1, 1);
+      if (isNaN(d.getTime())) return monthKey;
+      return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    }
+
+    function getAvailableMonthKeys() {
+      const keys = new Set([getCurrentMonthKey()]);
+      if (state && Array.isArray(state.bills)) {
+        state.bills.forEach(b => { if (b.createdAt) keys.add(getMonthKeyFromDate(b.createdAt)); });
+      }
+      if (state && Array.isArray(state.inventory)) {
+        state.inventory.forEach(i => { if (i.createdAt) keys.add(getMonthKeyFromDate(i.createdAt)); });
+      }
+      if (state && Array.isArray(state.expenses)) {
+        state.expenses.forEach(e => { if (e.date) keys.add(getMonthKeyFromDate(e.date)); });
+      }
+      return Array.from(keys).sort((a, b) => b.localeCompare(a));
+    }
+
+    function getFinancialYearKeyFromDate(dateVal) {
+      const d = dateVal ? new Date(dateVal) : new Date();
+      const valid = isNaN(d.getTime()) ? new Date() : d;
+      const year = valid.getFullYear();
+      const month = valid.getMonth();
+      const startYear = month >= 3 ? year : year - 1;
+      const endShort = String(startYear + 1).slice(-2);
+      return `${startYear}-${endShort}`;
+    }
+
+    function formatFinancialYearLabel(fyKey) {
+      if (!fyKey || fyKey === 'ALL') return 'All Financial Years';
+      return 'FY ' + fyKey + ' (Apr – Mar)';
+    }
+
+    function getAvailableFinancialYears() {
+      const fys = new Set([getFinancialYearKeyFromDate(new Date())]);
+      if (state && Array.isArray(state.bills)) {
+        state.bills.forEach(b => { if (b.createdAt) fys.add(getFinancialYearKeyFromDate(b.createdAt)); });
+      }
+      if (state && Array.isArray(state.expenses)) {
+        state.expenses.forEach(e => { if (e.date) fys.add(getFinancialYearKeyFromDate(e.date)); });
+      }
+      return Array.from(fys).sort((a, b) => b.localeCompare(a));
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    function dataUrlToBlob(dataUrl) {
+      const parts = String(dataUrl).split(',');
+      const mimeMatch = parts[0].match(/:(.*?);/);
+      const mime = mimeMatch ? mimeMatch[1] : 'application/pdf';
+      const byteString = atob(parts[1] || '');
+      const ab = new ArrayBuffer(byteString.length);
+      const ia = new Uint8Array(ab);
+      for (let i = 0; i < byteString.length; i++) {
+        ia[i] = byteString.charCodeAt(i);
+      }
+      return new Blob([ab], { type: mime });
+    }
+
+    function getHsnForCategory(category) {
+      const normCat = normalizeCategoryName(category);
+      const customMap = (state && state.settings && state.settings.categoryHsn) || {};
+      return customMap[normCat] || DEFAULT_CATEGORY_HSN[normCat] || '6206';
+    }
+
+    function getItemSizeAndColor(item) {
+      let size = (item.size || '').trim();
+      let color = (item.color || '').trim();
+      if (!size && !color && item.variant) {
+        const parts = String(item.variant).split('/').map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+          size = parts[0];
+          color = parts.slice(1).join(' / ');
+        } else if (parts.length === 1) {
+          size = parts[0];
+        }
+      }
+      const displayVariant = [size, color].filter(Boolean).join(' / ') || (item.variant || '');
+      return { size, color, displayVariant };
+    }
+
+    function getLowStockHeadingsBelowTen() {
+      if (!state || !Array.isArray(state.inventory)) return [];
+      const totalsByHeading = new Map();
+      CATEGORIES.forEach(cat => totalsByHeading.set(cat, 0));
+
+      state.inventory.forEach(item => {
+        const cat = normalizeCategoryName(item.category);
+        const qty = Math.max(0, Number(item.stock) || 0);
+        totalsByHeading.set(cat, (totalsByHeading.get(cat) || 0) + qty);
+      });
+
+      const alerts = [];
+      totalsByHeading.forEach((totalUnits, heading) => {
+        if (totalUnits < 10) {
+          alerts.push({
+            heading,
+            totalUnits,
+            hsn: getHsnForCategory(heading),
+          });
+        }
+      });
+      return alerts.sort((a, b) => a.totalUnits - b.totalUnits);
+    }
+
+    function getDefaultGstForCategory(category, sellingPrice = 0) {
+      const normCat = normalizeCategoryName(category);
+      if (normCat === 'Hair Clutches') return 12;
+      if (normCat === 'Bracelet & Minimal Chain') return 3;
+      const autoRuleEnabled = state && state.settings ? state.settings.enable2026GstSlabRule !== false : true;
+      if (autoRuleEnabled && APPAREL_CATEGORIES.includes(normCat) && Number(sellingPrice) > 2500) {
+        return 18;
+      }
+      return 5;
+    }
+
+    function calcUnitMetrics(costPrice, sellingPrice, gstRate) {
+      const cost = Math.max(0, Number(costPrice) || 0);
+      const sellExcl = Math.max(0, Number(sellingPrice) || 0);
+      const rate = Math.max(0, Number(gstRate) || 0);
+      const gstAmt = sellExcl * (rate / 100);
+      const customerPriceInclGst = sellExcl + gstAmt;
+      const profit = sellExcl - cost;
+      const marginPct = sellExcl > 0 ? (profit / sellExcl) * 100 : 0;
+      return { cost, sellExcl, rate, gstAmt, customerPriceInclGst, profit, marginPct };
+    }
+
+    function mergeLookbookSlides(incomingSlides) {
+      const list = Array.isArray(incomingSlides) ? incomingSlides : [];
+      return DEFAULT_LOOKBOOK_SLIDES.map(def => {
+        const match = list.find(s => s && s.category === def.category);
+        return match
+          ? {
+              category: def.category,
+              title: (match.title || def.title).trim(),
+              tag: (match.tag || def.tag).trim(),
+              imageUrl: (match.imageUrl || def.imageUrl).trim(),
+            }
+          : { ...def };
+      });
+    }
+
+    function createDefaultSettings() {
+      return {
+        storeName: OFFICIAL_DEFAULTS.storeName,
+        tagline: OFFICIAL_DEFAULTS.tagline,
+        gstin: OFFICIAL_DEFAULTS.gstin,
+        address: OFFICIAL_DEFAULTS.address,
+        phone: OFFICIAL_DEFAULTS.phone,
+        email: OFFICIAL_DEFAULTS.email,
+        instagram: OFFICIAL_DEFAULTS.instagram,
+        upiId: OFFICIAL_DEFAULTS.upiId,
+        merchantCategoryCode: OFFICIAL_DEFAULTS.merchantCategoryCode,
+        bankName: OFFICIAL_DEFAULTS.bankName,
+        bankAccount: OFFICIAL_DEFAULTS.bankAccount,
+        bankIfsc: OFFICIAL_DEFAULTS.bankIfsc,
+        invoicePrefix: OFFICIAL_DEFAULTS.invoicePrefix,
+        nextInvoiceNumber: OFFICIAL_DEFAULTS.nextInvoiceNumber,
+        invoiceFooter: OFFICIAL_DEFAULTS.invoiceFooter,
+        storePin: OFFICIAL_DEFAULTS.storePin,
+        customLogoUrl: '',
+        enable2026GstSlabRule: true,
+        categoryHsn: { ...DEFAULT_CATEGORY_HSN },
+        lookbookSlides: DEFAULT_LOOKBOOK_SLIDES.map(s => ({ ...s })),
+      };
+    }
+
+    function createEmptyState() {
+      return {
+        settings: createDefaultSettings(),
+        inventory: [],
+        bills: [],
+        onlineOrders: [],
+        expenses: [],
+      };
+    }
+
+    function createDemoState() {
+      return {
+        settings: createDefaultSettings(),
+        inventory: [
+          { id: 'inv_1', name: 'Chanderi Silk Embroidered Kurta', category: 'Kurtas', hsnCode: '6206', size: 'M', color: 'Rose Pink', variant: 'M / Rose Pink', costPrice: 680, sellingPrice: 1299, gstRate: 5, stock: 14, imageUrl: '', createdAt: Date.now() - 50000 },
+          { id: 'inv_2', name: 'Mulmul Cotton Block-Print Straight Kurta', category: 'Kurtas', hsnCode: '6206', size: 'L', color: 'Indigo & Ivory', variant: 'L / Indigo & Ivory', costPrice: 420, sellingPrice: 849, gstRate: 5, stock: 6, imageUrl: '', createdAt: Date.now() - 40000 },
+          { id: 'inv_3', name: 'Anarkali Kurta Set with Organza Dupatta', category: 'Kurta Sets', hsnCode: '6204', size: 'M', color: 'Deep Burgundy', variant: 'M / Deep Burgundy', costPrice: 1350, sellingPrice: 2499, gstRate: 5, stock: 8, imageUrl: '', createdAt: Date.now() - 30000 },
+          { id: 'inv_4', name: 'Banarasi Georgette Festive Lehenga Set', category: 'Traditional Wear', hsnCode: '6211', size: 'Free Size', color: 'Emerald Gold', variant: 'Free Size / Emerald Gold', costPrice: 2650, sellingPrice: 4599, gstRate: 18, stock: 4, imageUrl: '', createdAt: Date.now() - 20000 },
+          { id: 'inv_5', name: 'Pearl & Gold Matte Floral Hair Clutch (Large)', category: 'Hair Clutches', hsnCode: '9615', size: 'Large', color: 'Champagne Gold', variant: 'Large / Champagne Gold', costPrice: 65, sellingPrice: 179, gstRate: 12, stock: 28, imageUrl: '', createdAt: Date.now() - 10000 },
+          { id: 'inv_6', name: 'Anti-Tarnish Gold Plated Minimal Snake Chain & Bracelet', category: 'Bracelet & Minimal Chain', hsnCode: '7117', size: 'Adjustable', color: '18K Gold Tone', variant: 'Adjustable / 18K Gold Tone', costPrice: 140, sellingPrice: 349, gstRate: 3, stock: 15, imageUrl: '', createdAt: Date.now() - 5000 },
+        ],
+        bills: [],
+        onlineOrders: [],
+        expenses: [],
+      };
+    }
+
+    function migrateStateRecords(rawState) {
+      if (!rawState) return createEmptyState();
+      const migratedSettings = {
+        ...createDefaultSettings(),
+        ...(rawState.settings || {}),
+        categoryHsn: {
+          ...DEFAULT_CATEGORY_HSN,
+          ...((rawState.settings && rawState.settings.categoryHsn) || {}),
+        },
+        lookbookSlides: mergeLookbookSlides(rawState.settings && rawState.settings.lookbookSlides),
+      };
+      if (migratedSettings.categoryHsn.Kurtis && !migratedSettings.categoryHsn.Kurtas) {
+        migratedSettings.categoryHsn.Kurtas = migratedSettings.categoryHsn.Kurtis;
+      }
+      delete migratedSettings.categoryHsn.Kurtis;
+
+      const migratedInventory = (rawState.inventory || []).map(item => {
+        const normCat = normalizeCategoryName(item.category);
+        const sc = getItemSizeAndColor(item);
+        return {
+          ...item,
+          category: normCat,
+          size: sc.size,
+          color: sc.color,
+          variant: sc.displayVariant,
+          hsnCode: item.hsnCode || getHsnForCategory(normCat),
+        };
+      });
+
+      const migratedBills = (rawState.bills || []).map(bill => ({
+        ...bill,
+        items: (bill.items || []).map(it => ({
+          ...it,
+          category: normalizeCategoryName(it.category),
+        })),
+      }));
+
+      return {
+        settings: migratedSettings,
+        inventory: migratedInventory,
+        bills: migratedBills,
+        onlineOrders: Array.isArray(rawState.onlineOrders) ? rawState.onlineOrders : [],
+        expenses: Array.isArray(rawState.expenses) ? rawState.expenses : [],
+      };
+    }
+
+    function saveLocalCache() {
+      try {
+        // Strip inline base64 data: URIs from localStorage so quota never fails;
+        // full photos/PDFs remain safely in Firestore + IndexedDB persistent cache.
+        const lightSettings = {
+          ...state.settings,
+          customLogoUrl: (state.settings.customLogoUrl && state.settings.customLogoUrl.startsWith('data:')) ? '' : (state.settings.customLogoUrl || ''),
+          lookbookSlides: mergeLookbookSlides(state.settings.lookbookSlides).map(s => ({
+            ...s,
+            imageUrl: (s.imageUrl && s.imageUrl.startsWith('data:')) ? '' : (s.imageUrl || ''),
+          })),
+        };
+        const lightState = {
+          settings: lightSettings,
+          inventory: (state.inventory || []).map(i => ({
+            ...i,
+            imageUrl: (i.imageUrl && i.imageUrl.startsWith('data:')) ? '' : (i.imageUrl || ''),
+          })),
+          bills: state.bills || [],
+          onlineOrders: state.onlineOrders || [],
+          expenses: (state.expenses || []).map(e => ({
+            ...e,
+            pdfDataUrl: (e.pdfDataUrl && e.pdfDataUrl.startsWith('data:')) ? '' : (e.pdfDataUrl || ''),
+          })),
+        };
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ syncCode: storeSyncCode, state: lightState }));
+      } catch (e) {
+        console.warn('Local cache skipped:', e);
+      }
+    }
+
+    function loadLocalCache() {
+      const keysToCheck = [LOCAL_CACHE_KEY, ...LEGACY_CACHE_KEYS];
+      for (const k of keysToCheck) {
+        try {
+          const raw = localStorage.getItem(k);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.state && (Array.isArray(parsed.state.inventory) || Array.isArray(parsed.state.bills))) {
+            return migrateStateRecords(parsed.state);
+          }
+        } catch (e) {}
+      }
+      return null;
+    }
+
+    function setCloudStatus(connected, label) {
+      cloudConnected = connected;
+      const dot = document.getElementById('cloud-status-dot');
+      const text = document.getElementById('cloud-status-text');
+      const lockDot = document.getElementById('lock-sync-dot');
+      const lockLabel = document.getElementById('lock-sync-label');
+
+      if (dot) dot.className = 'w-2 h-2 rounded-full shrink-0 ' + (connected ? 'bg-emerald-500' : 'bg-amber-400');
+      if (text) text.textContent = label;
+      if (lockDot) lockDot.className = 'w-1.5 h-1.5 rounded-full ' + (connected ? 'bg-emerald-500' : 'bg-amber-400');
+      if (lockLabel) lockLabel.textContent = label;
+    }
+
+    function getActiveFirebaseConfig() {
+      if (SELF_HOSTED_FIREBASE_CONFIG && SELF_HOSTED_FIREBASE_CONFIG.apiKey) {
+        return { config: SELF_HOSTED_FIREBASE_CONFIG, isSelfHosted: true };
+      }
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try { return { config: JSON.parse(__firebase_config), isSelfHosted: false }; } catch (e) { return null; }
+      }
+      return null;
+    }
+      // =========================================================================
+    // FACE ID / BIOMETRIC PASSKEY AUTHENTICATION (WEBAUTHN)
+    // =========================================================================
+    function isBiometricSupported() {
+      return (
+        typeof window !== 'undefined' &&
+        window.isSecureContext &&
+        typeof window.PublicKeyCredential !== 'undefined' &&
+        typeof navigator.credentials !== 'undefined'
+      );
+    }
+
+    function getRegisteredBiometricId() {
+      return localStorage.getItem(BIOMETRIC_CRED_STORAGE_KEY) || '';
+    }
+
+    function bufferToBase64Url(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64UrlToBuffer(base64url) {
+      const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+      const binary = atob(padded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    function refreshFaceIdLockUI() {
+      const box = document.getElementById('faceid-unlock-box');
+      if (!box) return;
+      const hasCred = Boolean(getRegisteredBiometricId());
+      if (isBiometricSupported() && hasCred) box.classList.remove('hidden');
+      else box.classList.add('hidden');
+    }
+
+    async function registerFaceIdOnDevice() {
+      if (!isBiometricSupported()) {
+        showToast('Face ID / Biometrics requires HTTPS or a supported mobile/laptop browser.', 'error');
+        return;
+      }
+      try {
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        const userId = new TextEncoder().encode('hoa-owner-' + storeSyncCode);
+        const credential = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: { name: 'House of Akruthi' },
+            user: { id: userId, name: 'owner@houseofakruthi', displayName: 'House of Akruthi Owner' },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+            timeout: 60000,
+          },
+        });
+        if (credential && credential.rawId) {
+          localStorage.setItem(BIOMETRIC_CRED_STORAGE_KEY, bufferToBase64Url(credential.rawId));
+          refreshFaceIdLockUI();
+          if (currentView === 'settings') renderCurrentView();
+          showToast('Face ID / Biometric unlock enabled on this device!');
+        }
+      } catch (err) {
+        showToast('Face ID setup was cancelled or not available on this device.', 'error');
+      }
+    }
+
+    function removeFaceIdOnDevice() {
+      localStorage.removeItem(BIOMETRIC_CRED_STORAGE_KEY);
+      refreshFaceIdLockUI();
+      if (currentView === 'settings') renderCurrentView();
+      showToast('Face ID unlock removed from this device.');
+    }
+
+    async function unlockWithFaceId() {
+      const errEl = document.getElementById('pin-error-msg');
+      const credIdB64 = getRegisteredBiometricId();
+      if (!isBiometricSupported() || !credIdB64) {
+        if (errEl) errEl.textContent = 'Face ID is not registered on this device yet. Unlock with PIN and enable it in Settings.';
+        return;
+      }
+      try {
+        if (errEl) errEl.textContent = '';
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge,
+            allowCredentials: [{ id: base64UrlToBuffer(credIdB64), type: 'public-key' }],
+            userVerification: 'required',
+            timeout: 60000,
+          },
+        });
+        if (assertion) completeUnlockSuccess('Unlocked with Face ID!');
+      } catch (err) {
+        if (errEl) errEl.textContent = 'Face ID verification did not complete. You can retry or enter your PIN.';
+      }
+    }
+
+    // =========================================================================
+    // CLOUD LIVE SYNC (FIRESTORE INDEXEDDB PERSISTENCE + FIREBASE STORAGE)
+    // =========================================================================
+    async function initCloudSync() {
+      const cfgInfo = getActiveFirebaseConfig();
+      if (!cfgInfo) {
+        isInitialCloudLoading = false;
+        setCloudStatus(false, 'Local Device Only');
+        scheduleRender();
+        return;
+      }
+      try {
+        const app = initializeApp(cfgInfo.config);
+        auth = getAuth(app);
+        try {
+          db = initializeFirestore(app, {
+            localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+          });
+        } catch (cacheErr) {
+          db = getFirestore(app);
+        }
+        storage = getStorage(app);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          try {
+            const cred = await signInWithCustomToken(auth, __initial_auth_token);
+            currentUser = cred.user;
+          } catch (tokenErr) {
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+          }
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+        attachStoreListeners(storeSyncCode);
+      } catch (err) {
+        console.error('Cloud init failed:', err);
+        isInitialCloudLoading = false;
+        setCloudStatus(false, 'Offline Cache Mode');
+        scheduleRender();
+      }
+    }
+
+    function getStorePaths(code) {
+      const safeCode = (code || OFFICIAL_DEFAULTS.storeSyncCode).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '-');
+      return {
+        safeCode,
+        settingsDoc: doc(db, 'hoa_stores', safeCode),
+        inventoryCol: collection(db, 'hoa_stores', safeCode, 'inventory'),
+        inventoryDoc: (id) => doc(db, 'hoa_stores', safeCode, 'inventory', id),
+        billsCol: collection(db, 'hoa_stores', safeCode, 'bills'),
+        billsDoc: (id) => doc(db, 'hoa_stores', safeCode, 'bills', id),
+        onlineOrdersCol: collection(db, 'hoa_stores', safeCode, 'online_orders'),
+        onlineOrdersDoc: (id) => doc(db, 'hoa_stores', safeCode, 'online_orders', id),
+        expensesCol: collection(db, 'hoa_stores', safeCode, 'expenses'),
+        expensesDoc: (id) => doc(db, 'hoa_stores', safeCode, 'expenses', id),
+      };
+    }
+
+    async function uploadBlobToCloudStorage(folder, filename, blob, contentType) {
+      if (!storage || !currentUser) return null;
+      try {
+        const safeName = `${Date.now()}_${String(filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const path = `hoa_stores/${storeSyncCode}/${folder}/${safeName}`;
+        const fileRef = storageRef(storage, path);
+        await uploadBytes(fileRef, blob, { contentType });
+        return await getDownloadURL(fileRef);
+      } catch (err) {
+        console.warn('Firebase Storage upload unavailable, checking inline fallback:', err);
+        return null;
+      }
+    }
+
+    async function allocateNextInvoiceNumber() {
+      const prefix = state.settings.invoicePrefix || 'HOA';
+      const computedFromBills = computeNextInvoiceNumberFromBills();
+      if (!db || !currentUser) {
+        const num = computedFromBills;
+        state.settings.nextInvoiceNumber = num + 1;
+        saveLocalCache();
+        return `${prefix}-${num}`;
+      }
+      try {
+        const paths = getStorePaths(storeSyncCode);
+        const allocated = await runTransaction(db, async (tx) => {
+          const snap = await tx.get(paths.settingsDoc);
+          const cloudNum = snap.exists() ? (Number(snap.data().nextInvoiceNumber) || 1001) : 1001;
+          const nextNum = Math.max(computedFromBills, cloudNum);
+          tx.set(paths.settingsDoc, { nextInvoiceNumber: nextNum + 1 }, { merge: true });
+          return nextNum;
+        });
+        state.settings.nextInvoiceNumber = allocated + 1;
+        saveLocalCache();
+        return `${prefix}-${allocated}`;
+      } catch (err) {
+        console.error('Invoice transaction fallback:', err);
+        const num = computedFromBills;
+        state.settings.nextInvoiceNumber = num + 1;
+        await pushSettingsToCloud();
+        return `${prefix}-${num}`;
+      }
+    }
+
+    async function flushLocalQueuedOnlineOrders(paths) {
+      try {
+        const raw = localStorage.getItem('hoa_pending_online_orders');
+        if (!raw) return;
+        const queued = JSON.parse(raw);
+        if (!Array.isArray(queued) || queued.length === 0) return;
+
+        for (const ord of queued) {
+          if (!state.onlineOrders.some(o => o.id === ord.id)) state.onlineOrders.unshift(ord);
+          if (db && currentUser) await setDoc(paths.onlineOrdersDoc(ord.id), ord, { merge: true });
+        }
+        localStorage.removeItem('hoa_pending_online_orders');
+      } catch (e) {}
+    }
+
+    function attachStoreListeners(code) {
+      if (!db || !currentUser) return;
+      if (unsubSettings) unsubSettings();
+      if (unsubInventory) unsubInventory();
+      if (unsubBills) unsubBills();
+      if (unsubOnlineOrders) unsubOnlineOrders();
+      if (unsubExpenses) unsubExpenses();
+
+      initialLoadedStreams = new Set();
+      const markStreamHydrated = (name) => {
+        initialLoadedStreams.add(name);
+        if (isInitialCloudLoading && initialLoadedStreams.has('inventory') && initialLoadedStreams.has('bills')) {
+          isInitialCloudLoading = false;
+          if (initialLoadTimeoutId) {
+            clearTimeout(initialLoadTimeoutId);
+            initialLoadTimeoutId = null;
+          }
+        }
+      };
+
+      const paths = getStorePaths(code);
+      storeSyncCode = paths.safeCode;
+      localStorage.setItem(SYNC_CODE_STORAGE_KEY, storeSyncCode);
+      setCloudStatus(true, 'Live Sync (' + storeSyncCode + ')');
+
+      flushLocalQueuedOnlineOrders(paths);
+
+      unsubSettings = onSnapshot(paths.settingsDoc, (snap) => {
+        if (snap.exists()) {
+          const incoming = snap.data();
+          const mergedHsn = { ...DEFAULT_CATEGORY_HSN, ...(incoming.categoryHsn || {}) };
+          if (mergedHsn.Kurtis && !mergedHsn.Kurtas) mergedHsn.Kurtas = mergedHsn.Kurtis;
+          delete mergedHsn.Kurtis;
+          state.settings = {
+            ...createDefaultSettings(),
+            ...incoming,
+            categoryHsn: mergedHsn,
+            lookbookSlides: mergeLookbookSlides(incoming.lookbookSlides),
+          };
+          syncNextInvoiceNumberFromBills();
+          saveLocalCache();
+          renderBrandLogos();
+          updateStoreHeaderText();
+          if (currentView === 'settings' || currentView === 'billing') scheduleRender();
+        } else {
+          pushSettingsToCloud();
+        }
+        markStreamHydrated('settings');
+      }, () => setCloudStatus(false, 'Sync Reconnecting...'));
+
+      unsubInventory = onSnapshot(paths.inventoryCol, (snap) => {
+        const items = [];
+        snap.forEach((d) => {
+          const data = d.data();
+          const normCat = normalizeCategoryName(data.category);
+          const sc = getItemSizeAndColor(data);
+          items.push({ id: d.id, ...data, category: normCat, size: sc.size, color: sc.color, variant: sc.displayVariant });
+        });
+        items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        state.inventory = items;
+        markStreamHydrated('inventory');
+        saveLocalCache();
+        updateSidebarBadges();
+        scheduleRender();
+      });
+
+      unsubBills = onSnapshot(paths.billsCol, (snap) => {
+        const billsList = [];
+        snap.forEach((d) => billsList.push({ id: d.id, ...d.data() }));
+        billsList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        state.bills = billsList;
+        syncNextInvoiceNumberFromBills();
+        markStreamHydrated('bills');
+        saveLocalCache();
+        updateSidebarBadges();
+        scheduleRender();
+      });
+
+      unsubOnlineOrders = onSnapshot(paths.onlineOrdersCol, (snap) => {
+        const ordersList = [];
+        snap.forEach((d) => ordersList.push({ id: d.id, ...d.data() }));
+        ordersList.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        state.onlineOrders = ordersList;
+        markStreamHydrated('onlineOrders');
+        saveLocalCache();
+        updateSidebarBadges();
+        if (currentView === 'online-orders' || currentView === 'dashboard') scheduleRender();
+      });
+
+      unsubExpenses = onSnapshot(paths.expensesCol, (snap) => {
+        const expList = [];
+        snap.forEach((d) => expList.push({ id: d.id, ...d.data() }));
+        expList.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+        state.expenses = expList;
+        markStreamHydrated('expenses');
+        saveLocalCache();
+        if (currentView === 'dashboard' || currentView === 'expenses') scheduleRender();
+      });
+    }
+
+    function refreshCloudSyncNow() {
+      if (!db || !currentUser) initCloudSync();
+      else attachStoreListeners(storeSyncCode);
+      showToast('Re-synced with live cloud (' + storeSyncCode + ')!');
+    }
+
+    async function pushSettingsToCloud() {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).settingsDoc, state.settings, { merge: true });
+        return true;
+      } catch (e) {
+        console.error('Failed to sync settings:', e);
+        showToast('Cloud sync failed for settings. Check connection.', 'error');
+        return false;
+      }
+    }
+
+    async function pushInventoryItemToCloud(item) {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).inventoryDoc(item.id), item);
+        return true;
+      } catch (e) {
+        console.error('Failed to sync inventory item:', e);
+        showToast('Could not sync item to cloud (image may be too large).', 'error');
+        return false;
+      }
+    }
+
+    async function removeInventoryItemFromCloud(itemId) {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await deleteDoc(getStorePaths(storeSyncCode).inventoryDoc(itemId));
+        return true;
+      } catch (e) {
+        console.error('Failed to delete inventory item:', e);
+        showToast('Cloud delete failed for inventory item.', 'error');
+        return false;
+      }
+    }
+
+    async function pushBillToCloud(bill) {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).billsDoc(bill.id), bill);
+        return true;
+      } catch (e) {
+        console.error('Failed to sync bill:', e);
+        showToast('Cloud sync failed for bill ' + bill.invoiceNumber, 'error');
+        return false;
+      }
+    }
+
+    async function removeBillFromCloud(billId) {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await deleteDoc(getStorePaths(storeSyncCode).billsDoc(billId));
+        return true;
+      } catch (e) {
+        console.error('Failed to delete bill:', e);
+        showToast('Cloud delete failed for bill.', 'error');
+        return false;
+      }
+    }
+
+    async function pushOnlineOrderToCloud(order) {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).onlineOrdersDoc(order.id), order, { merge: true });
+        return true;
+      } catch (e) {
+        console.error('Failed to sync online order:', e);
+        showToast('Cloud sync failed for online order.', 'error');
+        return false;
+      }
+    }
+
+    async function removeOnlineOrderFromCloud(orderId) {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await deleteDoc(getStorePaths(storeSyncCode).onlineOrdersDoc(orderId));
+        return true;
+      } catch (e) {
+        console.error('Failed to delete online order:', e);
+        showToast('Cloud delete failed for online order.', 'error');
+        return false;
+      }
+    }
+
+    async function pushExpenseToCloud(expense) {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await setDoc(getStorePaths(storeSyncCode).expensesDoc(expense.id), expense);
+        return true;
+      } catch (e) {
+        console.error('Failed to sync expense:', e);
+        showToast('Cloud sync failed for expense (PDF may exceed 1 MB limit if Storage is disabled).', 'error');
+        return false;
+      }
+    }
+
+    async function removeExpenseFromCloud(expenseId) {
+      saveLocalCache();
+      if (!db || !currentUser) return true;
+      try {
+        await deleteDoc(getStorePaths(storeSyncCode).expensesDoc(expenseId));
+        return true;
+      } catch (e) {
+        console.error('Failed to delete expense:', e);
+        showToast('Cloud delete failed for expense.', 'error');
+        return false;
+      }
+    }
+
+    async function pushFullStateToCloud() {
+      saveLocalCache();
+      if (!db || !currentUser) return;
+      try {
+        const paths = getStorePaths(storeSyncCode);
+        await setDoc(paths.settingsDoc, state.settings, { merge: true });
+        for (const item of state.inventory) await setDoc(paths.inventoryDoc(item.id), item);
+        for (const bill of state.bills) await setDoc(paths.billsDoc(bill.id), bill);
+        for (const ord of (state.onlineOrders || [])) await setDoc(paths.onlineOrdersDoc(ord.id), ord);
+        for (const exp of (state.expenses || [])) await setDoc(paths.expensesDoc(exp.id), exp);
+      } catch (e) {
+        console.error('Full cloud sync error:', e);
+        showToast('Some records failed to sync to cloud.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // SMART WEBP IMAGE OPTIMIZATION ENGINE (80–95% SMALLER, 1600px HD QUALITY)
+    // Speeds up BOTH Admin Portal and Customer Storefront dramatically!
+    // =========================================================================
+    const WEBP_PRODUCT_MAX_DIM = 1600;      // Crisp 1600px HD zoom for fabric embroidery clarity
+    const WEBP_PRODUCT_QUALITY = 0.85;      // High-detail WebP (~110–190 KB vs 5–10 MB raw)
+    const WEBP_THUMB_MAX_DIM = 320;         // Instant-load grid thumbnail (~12–18 KB)
+    const WEBP_THUMB_QUALITY = 0.78;
+    const WEBP_INLINE_MAX_CHARS = 140000;   // ~105 KB max if stored inline in Firestore
+    const WEBP_LOOKBOOK_MAX_DIM = 1600;     // Crisp 1600px HD lookbook carousel banners
+    let pendingItemThumb = null;
+    let isOptimizingAllPhotos = false;
+
+    function detectWebpSupport() {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 2;
+        c.height = 2;
+        return c.toDataURL('image/webp').startsWith('data:image/webp');
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function loadHtmlImageFromSource(source) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        let objectUrl = null;
+        img.onload = () => {
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+          resolve(img);
+        };
+        img.onerror = () => {
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+          reject(new Error('Could not decode image'));
+        };
+        if (source instanceof Blob || source instanceof File) {
+          objectUrl = URL.createObjectURL(source);
+          img.src = objectUrl;
+        } else if (typeof source === 'string') {
+          if (source.startsWith('http://') || source.startsWith('https://')) {
+            img.crossOrigin = 'anonymous';
+          }
+          img.src = source;
+        } else {
+          reject(new Error('Unsupported image source'));
+        }
+      });
+    }
+
+    function canvasToBlobPromise(canvas, mime, quality) {
+      return new Promise((resolve) => {
+        canvas.toBlob((blob) => resolve(blob), mime, quality);
+      });
+    }
+
+    async function encodeImageWithQuality(source, { maxDim = WEBP_PRODUCT_MAX_DIM, quality = WEBP_PRODUCT_QUALITY, maxDataUrlChars = 0 } = {}) {
+      const img = await loadHtmlImageFromSource(source);
+      const useWebp = detectWebpSupport();
+      const mime = useWebp ? 'image/webp' : 'image/jpeg';
+      const ext = useWebp ? 'webp' : 'jpg';
+
+      const dimsToTry = maxDataUrlChars > 0
+        ? [maxDim, Math.round(maxDim * 0.8), 720, 560]
+        : [maxDim];
+      const qualitiesToTry = maxDataUrlChars > 0
+        ? [quality, Math.max(0.68, quality - 0.1), 0.62]
+        : [quality];
+
+      let bestResult = null;
+      for (const dim of dimsToTry) {
+        const scale = Math.min(1, dim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+        const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, w, h);
+
+        for (const q of qualitiesToTry) {
+          const dataUrl = canvas.toDataURL(mime, q);
+          const blob = await canvasToBlobPromise(canvas, mime, q);
+          bestResult = {
+            blob,
+            dataUrl,
+            mime,
+            ext,
+            width: w,
+            height: h,
+            bytes: blob ? blob.size : Math.round(dataUrl.length * 0.75),
+          };
+          if (!maxDataUrlChars || dataUrl.length <= maxDataUrlChars) {
+            return bestResult;
+          }
+        }
+      }
+      return bestResult;
+    }
+
+    async function processProductImageUpload(fileOrBlob, baseName = 'product') {
+      const cleanBase = String(baseName || 'product').replace(/\.[^.]+$/, '');
+      const fullOpt = await encodeImageWithQuality(fileOrBlob, {
+        maxDim: WEBP_PRODUCT_MAX_DIM,
+        quality: WEBP_PRODUCT_QUALITY,
+      });
+      const thumbOpt = await encodeImageWithQuality(fileOrBlob, {
+        maxDim: WEBP_THUMB_MAX_DIM,
+        quality: WEBP_THUMB_QUALITY,
+        maxDataUrlChars: 32000,
+      });
+
+      // Upload already-optimized crisp WebP to Firebase Storage (instead of raw 5–10 MB phone photo!)
+      if (fullOpt.blob) {
+        const cloudUrl = await uploadBlobToCloudStorage(
+          'inventory_photos',
+          `${cleanBase}.${fullOpt.ext}`,
+          fullOpt.blob,
+          fullOpt.mime
+        );
+        if (cloudUrl) {
+          let thumbCloudUrl = thumbOpt.dataUrl;
+          if (thumbOpt.blob) {
+            const uploadedThumb = await uploadBlobToCloudStorage(
+              'inventory_thumbs',
+              `${cleanBase}_thumb.${thumbOpt.ext}`,
+              thumbOpt.blob,
+              thumbOpt.mime
+            );
+            if (uploadedThumb) thumbCloudUrl = uploadedThumb;
+          }
+          return {
+            url: cloudUrl,
+            thumbUrl: thumbCloudUrl,
+            viaCloud: true,
+            width: fullOpt.width,
+            height: fullOpt.height,
+            bytes: fullOpt.bytes,
+          };
+        }
+      }
+
+      // Compact WebP Firestore fallback (< 105 KB instead of 700 KB JPEG!)
+      const inlineOpt = await encodeImageWithQuality(fileOrBlob, {
+        maxDim: 1200,
+        quality: 0.80,
+        maxDataUrlChars: WEBP_INLINE_MAX_CHARS,
+      });
+      return {
+        url: inlineOpt.dataUrl,
+        thumbUrl: thumbOpt.dataUrl,
+        viaCloud: false,
+        width: inlineOpt.width,
+        height: inlineOpt.height,
+        bytes: inlineOpt.bytes,
+      };
+    }
+
+    async function encodeLookbookImageSafe(file) {
+      const cleanBase = String((file && file.name) || 'slide').replace(/\.[^.]+$/, '');
+      const fullOpt = await encodeImageWithQuality(file, {
+        maxDim: WEBP_LOOKBOOK_MAX_DIM,
+        quality: 0.85,
+      });
+
+      if (fullOpt.blob) {
+        const cloudUrl = await uploadBlobToCloudStorage(
+          'lookbook_slides',
+          `${cleanBase}.${fullOpt.ext}`,
+          fullOpt.blob,
+          fullOpt.mime
+        );
+        if (cloudUrl) return { url: cloudUrl, viaCloud: true, bytes: fullOpt.bytes };
+      }
+
+      const inlineOpt = await encodeImageWithQuality(file, {
+        maxDim: 1120,
+        quality: 0.80,
+        maxDataUrlChars: 135000,
+      });
+      return { url: inlineOpt.dataUrl, viaCloud: false, bytes: inlineOpt.bytes };
+    }
+
+    async function optimizeAllExistingPhotos() {
+      if (isOptimizingAllPhotos) return;
+      isOptimizingAllPhotos = true;
+
+      const itemsWithPhotos = (state.inventory || []).filter(i => i.imageUrl && typeof i.imageUrl === 'string');
+      const slidesWithPhotos = mergeLookbookSlides(state.settings.lookbookSlides).filter(
+        s => s.imageUrl && (s.imageUrl.startsWith('data:') || s.imageUrl.startsWith('http'))
+      );
+      const totalTasks = itemsWithPhotos.length + slidesWithPhotos.length;
+
+      if (totalTasks === 0) {
+        isOptimizingAllPhotos = false;
+        showToast('No uploaded photos found to optimize.');
+        return;
+      }
+
+      openModal('Optimizing Store Photos (1600px HD WebP)', `
+        <div class="space-y-4">
+          <p class="text-xs text-muted leading-relaxed">
+            Converting heavy product &amp; lookbook images to crisp <strong>1600px HD WebP</strong> (for clear embroidery zoom) + instant <strong>320px thumbnails</strong>. Both your Admin Portal and Storefront will load dramatically faster.
+          </p>
+          <div class="w-full h-3 rounded-full bg-alabaster border border-sand overflow-hidden">
+            <div id="opt-progress-bar" class="h-full bg-burgundy transition-all duration-200" style="width: 4%"></div>
+          </div>
+          <p id="opt-progress-text" class="text-xs font-semibold text-charcoal">Preparing ${totalTasks} photo(s)...</p>
+          <div id="opt-summary-box" class="hidden p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1"></div>
+        </div>
+      `);
+
+      let processed = 0;
+      let optimizedCount = 0;
+      let skippedCount = 0;
+      let corsBlockedCount = 0;
+      let bytesBefore = 0;
+      let bytesAfter = 0;
+
+      const updateProgress = (label) => {
+        const pct = Math.max(4, Math.round((processed / Math.max(1, totalTasks)) * 100));
+        const bar = document.getElementById('opt-progress-bar');
+        const txt = document.getElementById('opt-progress-text');
+        if (bar) bar.style.width = pct + '%';
+        if (txt) txt.textContent = label;
+      };
+
+      try {
+        // 1. Optimize Inventory Product Photos
+        for (const item of itemsWithPhotos) {
+          processed++;
+          updateProgress(`Optimizing (${processed}/${totalTasks}): ${item.name}`);
+
+          const src = item.imageUrl;
+          // Skip if already an optimized Storage WebP with a thumbnail
+          if (src.startsWith('http') && src.includes('.webp') && item.thumbUrl) {
+            skippedCount++;
+            continue;
+          }
+          // Skip if already a tiny inline WebP with a thumbnail
+          if (src.startsWith('data:image/webp') && src.length <= WEBP_INLINE_MAX_CHARS && item.thumbUrl) {
+            skippedCount++;
+            continue;
+          }
+
+          try {
+            let blobSource = src;
+            let origSize = 0;
+            if (src.startsWith('data:')) {
+              origSize = Math.round(src.length * 0.75);
+            } else if (src.startsWith('http')) {
+              const resp = await fetch(src);
+              if (!resp.ok) throw new Error('Fetch failed');
+              const fetchedBlob = await resp.blob();
+              origSize = fetchedBlob.size;
+              // Skip small already-lightweight Storage images if they have thumbnails
+              if (origSize < 120 * 1024 && item.thumbUrl) {
+                skippedCount++;
+                continue;
+              }
+              blobSource = fetchedBlob;
+            }
+
+            const res = await processProductImageUpload(blobSource, item.name || item.id);
+            bytesBefore += origSize;
+            bytesAfter += res.bytes || 0;
+            item.imageUrl = res.url;
+            item.thumbUrl = res.thumbUrl;
+            await pushInventoryItemToCloud(item);
+            optimizedCount++;
+          } catch (err) {
+            corsBlockedCount++;
+          }
+        }
+
+        // 2. Optimize Lookbook Carousel Slides
+        let slidesChanged = false;
+        const currentSlides = mergeLookbookSlides(state.settings.lookbookSlides);
+        for (const sl of currentSlides) {
+          if (!sl.imageUrl || (!sl.imageUrl.startsWith('data:') && !sl.imageUrl.startsWith('http'))) continue;
+          processed++;
+          updateProgress(`Optimizing Lookbook (${processed}/${totalTasks}): ${sl.category}`);
+
+          if (sl.imageUrl.startsWith('http') && sl.imageUrl.includes('.webp')) {
+            skippedCount++;
+            continue;
+          }
+          if (sl.imageUrl.startsWith('data:image/webp') && sl.imageUrl.length <= 120000) {
+            skippedCount++;
+            continue;
+          }
+
+          try {
+            let blobSource = sl.imageUrl;
+            let origSize = 0;
+            if (sl.imageUrl.startsWith('data:')) {
+              origSize = Math.round(sl.imageUrl.length * 0.75);
+            } else {
+              const resp = await fetch(sl.imageUrl);
+              if (!resp.ok) throw new Error('Fetch failed');
+              const fetchedBlob = await resp.blob();
+              origSize = fetchedBlob.size;
+              blobSource = fetchedBlob;
+            }
+            const res = await encodeLookbookImageSafe(blobSource);
+            bytesBefore += origSize;
+            bytesAfter += res.bytes || 0;
+            sl.imageUrl = res.url;
+            slidesChanged = true;
+            optimizedCount++;
+          } catch (err) {
+            corsBlockedCount++;
+          }
+        }
+
+        if (slidesChanged) {
+          state.settings.lookbookSlides = currentSlides;
+          await pushSettingsToCloud();
+        }
+
+        updateProgress(`Completed! Processed ${totalTasks} photo(s).`);
+        const mbBefore = (bytesBefore / (1024 * 1024)).toFixed(2);
+        const mbAfter = (bytesAfter / (1024 * 1024)).toFixed(2);
+        const pctSaved = bytesBefore > 0 ? Math.max(0, Math.round((1 - bytesAfter / bytesBefore) * 100)) : 0;
+
+        const box = document.getElementById('opt-summary-box');
+        if (box) {
+          box.classList.remove('hidden');
+          box.innerHTML = `
+            <p class="font-bold">Optimization Complete!</p>
+            <p><strong>${optimizedCount}</strong> photo(s) compressed to crisp WebP • <strong>${skippedCount}</strong> already optimized.</p>
+            ${bytesBefore > 0 ? `<p>Total size reduced from <strong>${mbBefore} MB</strong> to <strong>${mbAfter} MB</strong> (<strong>${pctSaved}% smaller</strong>)!</p>` : ''}
+            ${corsBlockedCount > 0 ? `<p class="text-[11px] text-amber-800 mt-1">${corsBlockedCount} older cloud-hosted photo(s) couldn't be fetched due to Storage CORS; re-uploading them will automatically convert them to WebP.</p>` : ''}
+          `;
+        }
+        renderCurrentView();
+        showToast(optimizedCount > 0 ? `Optimized ${optimizedCount} photo(s) — ${pctSaved}% smaller!` : 'All photos are already optimized!');
+      } finally {
+        isOptimizingAllPhotos = false;
+      }
+    }
+
+    // =========================================================================
+    // STOREFRONT LOOKBOOK SLIDES MANAGER (OWNER-ONLY UPLOAD TO LIVE STOREFRONT)
+    // =========================================================================
+    async function handleLookbookSlideUpload(event, category) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      uploadingLookbookCategory = category;
+      renderCurrentView();
+      showToast('Optimizing & uploading lookbook photo for ' + category + '...');
+
+      try {
+        const res = await encodeLookbookImageSafe(file);
+        const slides = mergeLookbookSlides(state.settings.lookbookSlides);
+        const target = slides.find(s => s.category === category);
+        if (target) {
+          target.imageUrl = res.url;
+        }
+        state.settings.lookbookSlides = slides;
+        const ok = await pushSettingsToCloud();
+        uploadingLookbookCategory = '';
+        renderCurrentView();
+        if (ok) {
+          const kb = Math.max(1, Math.round((res.bytes || 0) / 1024));
+          showToast(res.viaCloud
+            ? `${category} banner optimized to ${kb} KB WebP & live on storefront!`
+            : `${category} banner compressed (${kb} KB) & synced to storefront!`);
+        }
+      } catch (err) {
+        uploadingLookbookCategory = '';
+        renderCurrentView();
+        showToast('Could not upload image. Please select a valid JPG/PNG/WebP photo.', 'error');
+      }
+    }
+
+    async function saveLookbookSlidesTextForm(event) {
+      event.preventDefault();
+      const slides = mergeLookbookSlides(state.settings.lookbookSlides).map(s => {
+        const titleEl = document.getElementById('lb-title-' + s.category);
+        const tagEl = document.getElementById('lb-tag-' + s.category);
+        const urlEl = document.getElementById('lb-url-' + s.category);
+        return {
+          category: s.category,
+          title: (titleEl && titleEl.value.trim()) || s.title,
+          tag: (tagEl && tagEl.value.trim()) || s.tag,
+          imageUrl: (urlEl && urlEl.value.trim()) || s.imageUrl,
+        };
+      });
+      state.settings.lookbookSlides = slides;
+      const ok = await pushSettingsToCloud();
+      renderCurrentView();
+      if (ok) showToast('Storefront lookbook banners saved & synced!');
+    }
+
+    async function resetSingleLookbookSlide(category) {
+      const def = DEFAULT_LOOKBOOK_SLIDES.find(d => d.category === category);
+      if (!def) return;
+      const slides = mergeLookbookSlides(state.settings.lookbookSlides).map(s =>
+        s.category === category ? { ...def } : s
+      );
+      state.settings.lookbookSlides = slides;
+      const ok = await pushSettingsToCloud();
+      renderCurrentView();
+      if (ok) showToast(`Reset ${category} slide to default.`);
+    }
+
+    // =========================================================================
+    // BRAND LOGO, SIDEBAR & NAVIGATION (WITH SEARCH FOCUS PRESERVATION)
+    // =========================================================================
+    function getBrandLogoHtml(sizeClass = 'w-12 h-12', inlineStyle = '') {
+      const customUrl = state && state.settings && state.settings.customLogoUrl;
+      if (customUrl) {
+        return '<img src="' + customUrl + '" alt="House of Akruthi Logo" class="' + sizeClass + ' rounded-full object-cover shadow-sm border border-[#FCE27C]" style="' + inlineStyle + '" />';
+      }
+      return (
+        '<svg viewBox="0 0 120 120" class="' + sizeClass + ' rounded-full shadow-sm" style="' + inlineStyle + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="House of Akruthi Logo">' +
+          '<rect width="120" height="120" rx="60" fill="#F29595" />' +
+          '<circle cx="60" cy="60" r="45" fill="none" stroke="#FCE27C" stroke-width="1.6" />' +
+          '<text x="60" y="75" text-anchor="middle" font-family="Georgia, serif" font-size="46" font-weight="500" fill="#FCE27C">A</text>' +
+        '</svg>'
+      );
+    }
+
+    function renderBrandLogos() {
+      document.querySelectorAll('.hoa-logo-slot').forEach((slot) => {
+        const sz = slot.getAttribute('data-logo-size') || 'w-12 h-12';
+        slot.innerHTML = getBrandLogoHtml(sz);
+      });
+    }
+
+    function updateStoreHeaderText() {
+      if (!state || !state.settings) return;
+      document.querySelectorAll('.store-name-display').forEach((el) => {
+        el.textContent = state.settings.storeName || OFFICIAL_DEFAULTS.storeName;
+      });
+      document.querySelectorAll('.store-tagline-display').forEach((el) => {
+        el.textContent = state.settings.tagline || OFFICIAL_DEFAULTS.tagline;
+      });
+    }
+
+    function updateSidebarBadges() {
+      if (!state) return;
+      const cartCount = cart.reduce((sum, c) => sum + c.qty, 0);
+      const cartBadge = document.getElementById('nav-cart-badge');
+      if (cartBadge) {
+        cartBadge.textContent = cartCount;
+        cartBadge.classList.toggle('hidden', cartCount === 0);
+      }
+
+      const lowHeadingCount = getLowStockHeadingsBelowTen().length;
+      const lowBadge = document.getElementById('nav-lowstock-badge');
+      if (lowBadge) {
+        lowBadge.textContent = lowHeadingCount;
+        lowBadge.classList.toggle('hidden', lowHeadingCount === 0);
+      }
+
+      const billsBadge = document.getElementById('nav-bills-count');
+      if (billsBadge) billsBadge.textContent = state.bills.length;
+
+      const pendingOnlineCount = (state.onlineOrders || []).filter(o => o.status === 'Pending Payment Verification').length;
+      const onlineBadge = document.getElementById('nav-online-orders-badge');
+      if (onlineBadge) {
+        onlineBadge.textContent = pendingOnlineCount;
+        onlineBadge.classList.toggle('hidden', pendingOnlineCount === 0);
+      }
+
+      const custBadge = document.getElementById('nav-customers-count');
+      if (custBadge) custBadge.textContent = getCustomerDirectoryList().length;
+    }
+
+    function toggleSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      if (!sb || !bd) return;
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function switchView(view) {
+      currentView = view;
+      toggleSidebar(false);
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-nav') === view;
+        btn.className = 'nav-btn w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ' +
+          (active ? 'bg-burgundy text-white shadow-sm' : 'text-charcoal hover:bg-alabaster');
+      });
+      renderCurrentView();
+    }
+
+    function renderCurrentView() {
+      updateSidebarBadges();
+      const container = document.getElementById('main-content');
+      if (!container) return;
+
+      const activeEl = document.activeElement;
+      const activeId = activeEl && container.contains(activeEl) && activeEl.id ? activeEl.id : null;
+      const selStart = activeId && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+      const selEnd = activeId && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
+
+      if (currentView === 'dashboard') container.innerHTML = renderDashboardView();
+      else if (currentView === 'billing') container.innerHTML = renderBillingView();
+      else if (currentView === 'inventory') container.innerHTML = renderInventoryView();
+      else if (currentView === 'bills') container.innerHTML = renderBillsView();
+      else if (currentView === 'online-orders') container.innerHTML = renderOnlineOrdersView();
+      else if (currentView === 'customers') container.innerHTML = renderCustomersView();
+      else if (currentView === 'expenses') container.innerHTML = renderExpensesView();
+      else if (currentView === 'settings') container.innerHTML = renderSettingsView();
+
+      if (activeId) {
+        const restored = document.getElementById(activeId);
+        if (restored) {
+          restored.focus({ preventScroll: true });
+          if (selStart !== null && typeof restored.setSelectionRange === 'function') {
+            try { restored.setSelectionRange(selStart, selEnd ?? selStart); } catch (e) {}
+          }
+        }
+      }
+    }
+
+    function openModal(title, bodyHtml, maxWidthClass = 'max-w-2xl') {
+      const modal = document.getElementById('app-modal');
+      const panel = document.getElementById('app-modal-panel');
+      document.getElementById('app-modal-title').textContent = title;
+      document.getElementById('app-modal-body').innerHTML = bodyHtml;
+      panel.className = 'bg-white rounded-2xl border border-sand shadow-2xl w-full ' + maxWidthClass + ' max-h-[92vh] flex flex-col overflow-hidden';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('app-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function showConfirmModal(title, message, onConfirm, extraHtml = '') {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      const extraEl = document.getElementById('confirm-extra');
+      if (extraEl) {
+        if (extraHtml) {
+          extraEl.innerHTML = extraHtml;
+          extraEl.classList.remove('hidden');
+        } else {
+          extraEl.innerHTML = '';
+          extraEl.classList.add('hidden');
+        }
+      }
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      // Await async confirmation handlers before closing so checkbox state & transactions complete cleanly
+      const okBtn = document.getElementById('confirm-ok-btn');
+      okBtn.disabled = false;
+      okBtn.onclick = async () => {
+        if (okBtn.disabled) return;
+        okBtn.disabled = true;
+        try {
+          if (onConfirm) await onConfirm();
+        } finally {
+          okBtn.disabled = false;
+          closeConfirmModal();
+        }
+      };
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      const extraEl = document.getElementById('confirm-extra');
+      if (extraEl) {
+        extraEl.innerHTML = '';
+        extraEl.classList.add('hidden');
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-red-700 text-white' : 'bg-charcoal text-white';
+      el.className = 'px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all ' + bg;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // OWNER PIN & FACE ID LOCK SCREEN
+    // =========================================================================
+    function appendPinDigit(d) {
+      const input = document.getElementById('pin-input');
+      if (!input) return;
+      if (input.value.length < 6) input.value += String(d);
+      document.getElementById('pin-error-msg').textContent = '';
+    }
+
+    function backspacePinDigit() {
+      const input = document.getElementById('pin-input');
+      if (!input) return;
+      input.value = input.value.slice(0, -1);
+      document.getElementById('pin-error-msg').textContent = '';
+    }
+
+    function clearPinInput() {
+      const input = document.getElementById('pin-input');
+      if (!input) return;
+      input.value = '';
+      document.getElementById('pin-error-msg').textContent = '';
+    }
+
+    function completeUnlockSuccess(msg = 'Welcome back to House of Akruthi!') {
+      isUnlocked = true;
+      try { sessionStorage.setItem('hoa_session_unlocked', '1'); } catch (e) {}
+      const input = document.getElementById('pin-input');
+      const errEl = document.getElementById('pin-error-msg');
+      if (input) input.value = '';
+      if (errEl) errEl.textContent = '';
+      document.getElementById('pin-lock-screen').classList.add('hidden');
+      renderCurrentView();
+      showToast(msg);
+    }
+
+    function verifyPinUnlock() {
+      const input = document.getElementById('pin-input');
+      const errEl = document.getElementById('pin-error-msg');
+      const entered = (input.value || '').trim();
+      const expected = String((state && state.settings && state.settings.storePin) || OFFICIAL_DEFAULTS.storePin);
+
+      if (entered === expected) {
+        completeUnlockSuccess('Welcome back to House of Akruthi!');
+      } else {
+        errEl.textContent = 'Incorrect PIN. Please try again.';
+        input.value = '';
+        input.focus();
+      }
+    }
+
+    function lockApp() {
+      isUnlocked = false;
+      try { sessionStorage.removeItem('hoa_session_unlocked'); } catch (e) {}
+      refreshFaceIdLockUI();
+      const lockScreen = document.getElementById('pin-lock-screen');
+      lockScreen.classList.remove('hidden');
+      const input = document.getElementById('pin-input');
+      if (input) input.value = '';
+    }
+
+    function getBillNetRevenueExclGst(b) {
+      if (b.discountAppliedPreGst) {
+        return Number(b.subtotalExclGst) || 0;
+      }
+      return Math.max(0, (Number(b.subtotalExclGst) || 0) - (Number(b.discount) || 0));
+    }
+
+    // =========================================================================
+    // DASHBOARD VIEW (WITH INSTANT SHIMMER SKELETON — NO FLASHING ZEROS)
+    // =========================================================================
+    function renderDashboardView() {
+      if (isInitialCloudLoading) {
+        return `
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-4">
+                <div class="hidden sm:block shrink-0">${getBrandLogoHtml('w-16 h-16')}</div>
+                <div class="space-y-2">
+                  <div class="hoa-skeleton h-3 w-40"></div>
+                  <div class="hoa-skeleton h-7 w-56"></div>
+                  <div class="hoa-skeleton h-3 w-64"></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 text-xs text-muted font-medium">
+                <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                <span>Loading your live store data...</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${[1, 2, 3, 4, 5, 6].map(() => `
+                <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-3">
+                  <div class="hoa-skeleton h-3 w-28"></div>
+                  <div class="hoa-skeleton h-7 w-36"></div>
+                  <div class="hoa-skeleton h-3 w-44"></div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              ${[1, 2].map(() => `
+                <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-3">
+                  <div class="hoa-skeleton h-5 w-44"></div>
+                  <div class="hoa-skeleton h-14 w-full"></div>
+                  <div class="hoa-skeleton h-14 w-full"></div>
+                  <div class="hoa-skeleton h-14 w-full"></div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      const totalItems = state.inventory.reduce((s, i) => s + (Number(i.stock) || 0), 0);
+      const stockCostVal = state.inventory.reduce((s, i) => s + (Number(i.costPrice) || 0) * (Number(i.stock) || 0), 0);
+      const stockRetailVal = state.inventory.reduce((s, i) => {
+        const m = calcUnitMetrics(i.costPrice, i.sellingPrice, i.gstRate);
+        return s + m.customerPriceInclGst * (Number(i.stock) || 0);
+      }, 0);
+
+      const totalSales = state.bills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0);
+      const totalGstReceived = state.bills.reduce((s, b) => s + (Number(b.totalGst) || 0), 0);
+      const totalInternalCost = state.bills.reduce((s, b) => s + (Number(b.internalTotalCost) || 0), 0);
+
+      const productNetProfitExclGst = state.bills.reduce((s, b) => {
+        const netRev = getBillNetRevenueExclGst(b);
+        const cost = Number(b.internalTotalCost) || 0;
+        return s + (netRev - cost);
+      }, 0);
+
+      const totalStoreExpenses = (state.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const trueTakeHomeProfit = productNetProfitExclGst - totalStoreExpenses;
+
+      const lowHeadingAlerts = getLowStockHeadingsBelowTen();
+      const recentBills = state.bills.slice(0, 5);
+      const pendingOnlineOrders = (state.onlineOrders || []).filter(o => o.status === 'Pending Payment Verification');
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="hidden sm:block shrink-0">${getBrandLogoHtml('w-16 h-16')}</div>
+              <div>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold">
+                  <span class="w-1.5 h-1.5 rounded-full bg-gold"></span>
+                  Internal Reference &amp; Store Overview
+                </span>
+                <h2 class="font-serif text-2xl sm:text-3xl font-bold text-burgundy mt-0.5">${escapeHtml(state.settings.storeName)}</h2>
+                <p class="text-xs sm:text-sm text-muted mt-1">GSTIN: <span class="font-semibold text-charcoal">${escapeHtml(state.settings.gstin)}</span> • ${escapeHtml(state.settings.phone)}</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2.5">
+              <button onclick="switchView('billing')" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm">
+                + Create GST Bill
+              </button>
+              <button onclick="switchView('inventory'); openItemModal();" class="px-4 py-2.5 rounded-xl border border-sand bg-alabaster text-charcoal text-xs sm:text-sm font-semibold hover:bg-blush transition">
+                + Add Stock
+              </button>
+              <button onclick="switchView('expenses'); openExpenseModal();" class="px-4 py-2.5 rounded-xl border border-sand bg-white text-charcoal text-xs sm:text-sm font-semibold hover:bg-alabaster transition">
+                + Log Expense
+              </button>
+            </div>
+          </div>
+
+          ${pendingOnlineOrders.length > 0 ? `
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">New Storefront Orders</span>
+                <h3 class="font-serif text-base font-bold text-emerald-950 mt-1">You have ${pendingOnlineOrders.length} Online Order(s) awaiting UPI UTR verification</h3>
+                <p class="text-xs text-emerald-800 mt-0.5">Verify payment in PhonePe, generate the official GST Tax Invoice, and send dispatch details on WhatsApp.</p>
+              </div>
+              <button onclick="switchView('online-orders')" class="px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 transition shrink-0">
+                Review Online Orders →
+              </button>
+            </div>
+          ` : ''}
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <p class="text-xs font-medium text-muted">Total Sales Collected</p>
+              <p class="font-serif text-2xl font-bold text-charcoal mt-1">${formatINR(totalSales)}</p>
+              <p class="text-[11px] text-muted mt-1.5">Across ${state.bills.length} generated bills</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <p class="text-xs font-medium text-muted">Product Profit (Excl. GST)</p>
+              <p class="font-serif text-2xl font-bold text-burgundy mt-1">${formatINR(productNetProfitExclGst)}</p>
+              <p class="text-[11px] text-muted mt-1.5">Net sales minus item cost (${formatINR(totalInternalCost)})</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <p class="text-xs font-medium text-muted">Store Expenses &amp; Overheads</p>
+              <p class="font-serif text-2xl font-bold text-rose-700 mt-1">${formatINR(totalStoreExpenses)}</p>
+              <p class="text-[11px] text-muted mt-1.5">Travel, food, stock purchase &amp; overheads (<button onclick="switchView('expenses')" class="text-burgundy font-semibold hover:underline">Manage</button>)</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <p class="text-xs font-medium text-muted">True Take-Home Net Profit</p>
+              <p class="font-serif text-2xl font-bold ${trueTakeHomeProfit >= 0 ? 'text-emerald-700' : 'text-red-600'} mt-1">${formatINR(trueTakeHomeProfit)}</p>
+              <p class="text-[11px] text-muted mt-1.5">Product profit after deducting GST &amp; store expenses</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <p class="text-xs font-medium text-muted">GST Collected from Customers</p>
+              <p class="font-serif text-2xl font-bold text-amber-700 mt-1">${formatINR(totalGstReceived)}</p>
+              <p class="text-[11px] text-muted mt-1.5">CGST + SGST payable on GST bills</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <p class="text-xs font-medium text-muted">Stock Value (${totalItems} Units)</p>
+              <p class="font-serif text-2xl font-bold text-burgundy mt-1">${formatINR(stockRetailVal)}</p>
+              <p class="text-[11px] text-muted mt-1.5">Cost value: ${formatINR(stockCostVal)}</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h3 class="font-serif text-lg font-bold text-charcoal">Category Heading Stock Alerts</h3>
+                  <p class="text-[11px] text-muted">Shown only when total units under a heading fall below 10</p>
+                </div>
+                <button onclick="switchView('inventory')" class="text-xs font-semibold text-burgundy hover:underline">View Stock →</button>
+              </div>
+              ${lowHeadingAlerts.length === 0
+                ? `<div class="p-6 text-center rounded-xl bg-alabaster text-xs text-muted">Every category heading has 10 or more units in stock!</div>`
+                : `<div class="space-y-2.5">
+                    ${lowHeadingAlerts.map(h => `
+                      <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-blush/60 border border-sand">
+                        <div class="min-w-0">
+                          <p class="text-sm font-bold text-burgundy">${escapeHtml(h.heading)}</p>
+                          <p class="text-[11px] text-muted mt-0.5">HSN ${escapeHtml(h.hsn)} • Total remaining across all designs/sizes</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <span class="px-3 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold">${h.totalUnits} units left</span>
+                          <button onclick="setInvCategory('${escapeHtml(h.heading)}'); switchView('inventory');" class="px-2.5 py-1 rounded-lg bg-white border border-sand text-xs font-semibold text-charcoal hover:bg-alabaster">Open</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>`
+              }
+            </div>
+
+            <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-serif text-lg font-bold text-charcoal">Recent Bills</h3>
+                <button onclick="switchView('bills')" class="text-xs font-semibold text-burgundy hover:underline">View All →</button>
+              </div>
+              ${recentBills.length === 0
+                ? `<div class="p-6 text-center rounded-xl bg-alabaster text-xs text-muted">No bills generated yet.</div>`
+                : `<div class="space-y-2.5">
+                    ${recentBills.map(b => `
+                      <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-alabaster border border-sand/70">
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-burgundy">${escapeHtml(b.invoiceNumber)}</span>
+                            <span class="text-xs font-semibold text-charcoal truncate">${escapeHtml(b.customerName || 'Walk-in Customer')}</span>
+                            ${b.gstRemoved ? `<span class="px-1.5 py-0.5 rounded bg-white border border-sand text-[9px] font-semibold text-muted">No GST</span>` : ''}
+                          </div>
+                          <p class="text-[11px] text-muted mt-0.5">${new Date(b.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} • ${escapeHtml(b.paymentMode)}</p>
+                        </div>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                          <span class="text-xs font-bold text-charcoal">${formatINR(b.grandTotal)}</span>
+                          <button onclick="openInvoiceModal('${b.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-sand text-xs font-semibold text-burgundy hover:bg-blush transition">Bill</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>`
+              }
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ONLINE ORDERS TAB
+    // =========================================================================
+    function setOnlineOrdersSearch(val) { onlineOrdersSearch = val; renderCurrentView(); }
+    function setOnlineOrdersStatusFilter(val) { onlineOrdersStatusFilter = val; renderCurrentView(); }
+
+    async function verifyOnlineOrderAndGenerateBill(orderId) {
+      if (verifyingOrderIds.has(orderId)) return;
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+
+      if (ord.generatedBillId) {
+        const existingBill = state.bills.find(b => b.id === ord.generatedBillId);
+        if (existingBill) { openInvoiceModal(existingBill.id); return; }
+      }
+
+      verifyingOrderIds.add(orderId);
+      renderCurrentView();
+
+      try {
+        const invNum = await allocateNextInvoiceNumber();
+        let internalTotalCost = 0;
+
+        const billItems = (ord.items || []).map(it => {
+          const invItem = state.inventory.find(i => i.id === it.itemId);
+          const unitCost = invItem ? Math.max(0, Number(invItem.costPrice) || 0) : 0;
+          internalTotalCost += unitCost * (Number(it.qty) || 1);
+          return {
+            itemId: it.itemId,
+            hsnCode: it.hsnCode || getHsnForCategory(it.category),
+            name: it.name,
+            category: normalizeCategoryName(it.category),
+            size: it.size || '',
+            color: it.color || '',
+            variant: it.variant || '',
+            qty: Number(it.qty) || 1,
+            baseUnitSell: Number(it.unitSellPrice) || 0,
+            unitDiscount: 0,
+            unitSellPrice: Number(it.unitSellPrice) || 0,
+            unitCostPrice: unitCost,
+            gstRate: Number(it.gstRate) || 5,
+            lineTaxable: Number(it.lineTaxable) || 0,
+            lineGst: Number(it.lineGst) || 0,
+            lineTotal: Number(it.lineTotal) || 0,
+          };
+        });
+
+        const bill = {
+          id: generateId('bill'),
+          invoiceNumber: invNum,
+          onlineOrderNumber: ord.orderNumber,
+          createdAt: new Date().toISOString(),
+          customerName: ord.customerName || 'Online Customer',
+          customerPhone: ord.customerPhone || '',
+          customerAddress: ord.customerAddress || '',
+          customerGstin: '',
+          paymentMode: `Online UPI (UTR: ${ord.utrNumber || 'Verified'})`,
+          gstRemoved: false,
+          discountAppliedPreGst: true,
+          discountType: 'flat',
+          discountValue: 0,
+          discount: 0,
+          items: billItems,
+          subtotalExclGst: Number(ord.subtotalExclGst) || 0,
+          totalGst: Number(ord.totalGst) || 0,
+          grandTotal: Number(ord.grandTotal) || 0,
+          internalTotalCost: Math.round(internalTotalCost * 100) / 100,
+        };
+
+        state.bills.unshift(bill);
+        syncNextInvoiceNumberFromBills();
+        ord.status = 'Verified & Billed';
+        ord.generatedBillId = bill.id;
+        ord.generatedInvoiceNumber = invNum;
+        ord.verifiedAt = new Date().toISOString();
+
+        await pushBillToCloud(bill);
+        await pushOnlineOrderToCloud(ord);
+        await pushSettingsToCloud();
+
+        renderCurrentView();
+        openInvoiceModal(bill.id);
+        showToast(`Payment verified! Tax Invoice ${invNum} created for Order #${ord.orderNumber}.`);
+      } finally {
+        verifyingOrderIds.delete(orderId);
+        renderCurrentView();
+      }
+    }
+
+    async function markOnlineOrderDispatched(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+      ord.status = 'Dispatched';
+      ord.dispatchedAt = new Date().toISOString();
+      await pushOnlineOrderToCloud(ord);
+      renderCurrentView();
+      showToast(`Order #${ord.orderNumber} marked as Dispatched!`);
+    }
+
+    async function sendOnlineOrderBillAndDispatchWhatsApp(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+      const s = state.settings;
+      const digits = String(ord.customerPhone || '').replace(/\D/g, '');
+      const phoneParam = digits.length === 10 ? '91' + digits : digits;
+
+      const itemsSummary = (ord.items || [])
+        .map(it => `• ${it.name}${it.variant ? ' (' + it.variant + ')' : ''} × ${it.qty}`)
+        .join('\n');
+
+      const msg =
+        `Namaste ${ord.customerName || 'Valued Customer'}! 🙏✨\n\n` +
+        `Your payment (UTR: *${ord.utrNumber}*) for *${s.storeName}* Online Order *#${ord.orderNumber}* (${formatINR(ord.grandTotal)}) has been verified!\n\n` +
+        (ord.generatedInvoiceNumber ? `🧾 *Tax Invoice #:* ${ord.generatedInvoiceNumber} (PDF attached)\n` : '') +
+        `📦 *Items:*\n${itemsSummary}\n\n` +
+        `📍 *Shipping Address:* ${ord.customerAddress}\n` +
+        `🚚 Your parcel is being dispatched shortly. We will share your courier tracking link here.\n\n` +
+        `Thank you for shopping with *${s.storeName}*! 🌸`;
+
+      const encoded = encodeURIComponent(msg);
+      const waUrl = phoneParam ? `https://wa.me/${phoneParam}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+
+      const waTab = window.open('about:blank', '_blank');
+
+      const bill = ord.generatedBillId ? state.bills.find(b => b.id === ord.generatedBillId) : null;
+      if (bill && typeof html2pdf !== 'undefined') {
+        try {
+          const { pdfBlob, safeFilename } = await generateInvoicePdfFile(bill);
+          triggerBlobDownload(pdfBlob, safeFilename);
+        } catch (e) {}
+      }
+
+      if (waTab && !waTab.closed) waTab.location.href = waUrl;
+      else window.location.href = waUrl;
+    }
+
+    function deleteOnlineOrder(orderId) {
+      const ord = (state.onlineOrders || []).find(o => o.id === orderId);
+      if (!ord) return;
+      showConfirmModal(
+        'Delete Online Order #' + ord.orderNumber + '?',
+        'Are you sure you want to remove this online order record? (Note: If stock was deducted during checkout, restore it manually in Inventory if cancelled.)',
+        async () => {
+          state.onlineOrders = (state.onlineOrders || []).filter(o => o.id !== orderId);
+          await removeOnlineOrderFromCloud(orderId);
+          renderCurrentView();
+          showToast('Online order deleted.');
+        }
+      );
+    }
+
+    function renderOnlineOrdersView() {
+      const orders = state.onlineOrders || [];
+      const q = onlineOrdersSearch.trim().toLowerCase();
+
+      const filtered = orders.filter(o => {
+        const matchStatus = onlineOrdersStatusFilter === 'ALL' || o.status === onlineOrdersStatusFilter;
+        const matchSearch = !q ||
+          (o.orderNumber && o.orderNumber.toLowerCase().includes(q)) ||
+          (o.customerName && o.customerName.toLowerCase().includes(q)) ||
+          (o.customerPhone && o.customerPhone.toLowerCase().includes(q)) ||
+          (o.utrNumber && o.utrNumber.toLowerCase().includes(q));
+        return matchStatus && matchSearch;
+      });
+
+      const pendingCount = orders.filter(o => o.status === 'Pending Payment Verification').length;
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="font-serif text-2xl font-bold text-charcoal">Online Storefront Orders</h2>
+              <p class="text-xs text-muted mt-0.5">Verify customer PhonePe UPI UTR numbers, generate official GST bills, and send dispatch updates on WhatsApp.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 text-xs font-bold">
+                ${pendingCount} Pending Verification
+              </span>
+              <button onclick="refreshCloudSyncNow()" class="px-3.5 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-burgundy hover:bg-blush transition">
+                Refresh Orders
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-sand p-4 shadow-sm flex flex-col sm:flex-row gap-3">
+            <div class="sm:w-64">
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Order Status</label>
+              <select
+                onchange="setOnlineOrdersStatusFilter(this.value)"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+              >
+                <option value="ALL" ${onlineOrdersStatusFilter === 'ALL' ? 'selected' : ''}>All Orders (${orders.length})</option>
+                <option value="Pending Payment Verification" ${onlineOrdersStatusFilter === 'Pending Payment Verification' ? 'selected' : ''}>Pending Payment Verification (${pendingCount})</option>
+                <option value="Verified & Billed" ${onlineOrdersStatusFilter === 'Verified & Billed' ? 'selected' : ''}>Verified &amp; Billed</option>
+                <option value="Dispatched" ${onlineOrdersStatusFilter === 'Dispatched' ? 'selected' : ''}>Dispatched</option>
+              </select>
+            </div>
+            <div class="flex-1">
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Online Orders</label>
+              <input
+                id="online-orders-search-input"
+                type="text"
+                value="${escapeHtml(onlineOrdersSearch)}"
+                oninput="setOnlineOrdersSearch(this.value)"
+                placeholder="Search by Order # (ORD-...), UTR Number, Customer Name, or Mobile..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
+              />
+            </div>
+          </div>
+
+          ${filtered.length === 0
+            ? `<div class="bg-white rounded-2xl border border-sand p-12 text-center space-y-2 shadow-sm">
+                 <p class="font-serif text-lg font-bold text-charcoal">No Online Orders Yet</p>
+                 <p class="text-xs text-muted max-w-md mx-auto">When customers complete UPI checkout on your storefront page, their Order Number, UTR reference, and delivery address will appear here automatically.</p>
+               </div>`
+            : `<div class="space-y-4">
+                ${filtered.map(ord => {
+                  const isPending = ord.status === 'Pending Payment Verification';
+                  const isDispatched = ord.status === 'Dispatched';
+                  const isVerifying = verifyingOrderIds.has(ord.id);
+                  const badgeClass = isPending
+                    ? 'bg-amber-100 text-amber-900 border-amber-200'
+                    : (isDispatched ? 'bg-emerald-100 text-emerald-900 border-emerald-200' : 'bg-blue-100 text-blue-900 border-blue-200');
+
+                  return `
+                    <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-4">
+                      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-sand pb-3.5">
+                        <div>
+                          <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-serif text-lg font-bold text-burgundy">#${escapeHtml(ord.orderNumber)}</span>
+                            <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${badgeClass}">${escapeHtml(ord.status)}</span>
+                            ${ord.generatedInvoiceNumber ? `<span class="px-2.5 py-0.5 rounded-full bg-blush text-burgundy text-[11px] font-bold">Bill: ${escapeHtml(ord.generatedInvoiceNumber)}</span>` : ''}
+                          </div>
+                          <p class="text-xs text-muted mt-1">
+                            Placed on <strong>${new Date(ord.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong> • Stock already deducted
+                          </p>
+                        </div>
+                        <div class="text-left sm:text-right">
+                          <p class="text-xs text-muted">Order Amount (Incl. GST)</p>
+                          <p class="font-serif text-xl font-bold text-burgundy">${formatINR(ord.grandTotal)}</p>
+                        </div>
+                      </div>
+
+                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-1">
+                          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">Customer &amp; Delivery Address</p>
+                          <p class="text-sm font-bold text-charcoal">${escapeHtml(ord.customerName)} • <span class="text-burgundy">${escapeHtml(ord.customerPhone)}</span></p>
+                          <p class="text-muted leading-relaxed">${escapeHtml(ord.customerAddress)}</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-1">
+                          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">UPI Payment Reference</p>
+                          <p class="text-sm font-bold text-charcoal">UTR / Txn ID: <span class="text-emerald-700 select-all">${escapeHtml(ord.utrNumber)}</span></p>
+                          <p class="text-muted">Paid to Merchant UPI: <strong>${escapeHtml(ord.upiIdPaidTo || state.settings.upiId)}</strong></p>
+                        </div>
+                      </div>
+
+                      <div class="overflow-x-auto border border-sand rounded-xl">
+                        <table class="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr class="bg-alabaster border-b border-sand text-[10px] uppercase tracking-wider text-muted">
+                              <th class="px-3.5 py-2 font-semibold">Item</th>
+                              <th class="px-3.5 py-2 font-semibold">Size / Colour</th>
+                              <th class="px-3.5 py-2 font-semibold text-center">Qty</th>
+                              <th class="px-3.5 py-2 font-semibold text-right">Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody class="divide-y divide-sand/60">
+                            ${(ord.items || []).map(it => `
+                              <tr>
+                                <td class="px-3.5 py-2 font-semibold text-charcoal">${escapeHtml(it.name)}</td>
+                                <td class="px-3.5 py-2 text-muted">${escapeHtml(it.variant || 'Standard')}</td>
+                                <td class="px-3.5 py-2 text-center font-bold">${it.qty}</td>
+                                <td class="px-3.5 py-2 text-right font-bold text-charcoal">${formatINR(it.lineTotal)}</td>
+                              </tr>
+                            `).join('')}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                        ${!ord.generatedBillId
+                          ? `<button type="button" ${isVerifying ? 'disabled' : ''} onclick="verifyOnlineOrderAndGenerateBill('${ord.id}')" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-bold hover:bg-burgundy-dark transition shadow-sm ${isVerifying ? 'opacity-60 cursor-wait' : ''}">
+                               ${isVerifying ? 'Generating Invoice...' : '✓ Verify Payment & Generate Tax Invoice'}
+                             </button>`
+                          : `<button type="button" onclick="openInvoiceModal('${ord.generatedBillId}')" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition">
+                               View / Download PDF (${escapeHtml(ord.generatedInvoiceNumber)})
+                             </button>`
+                        }
+                        <button type="button" onclick="sendOnlineOrderBillAndDispatchWhatsApp('${ord.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition shadow-sm">
+                          WhatsApp Customer Bill &amp; Dispatch
+                        </button>
+                        ${!isDispatched
+                          ? `<button type="button" onclick="markOnlineOrderDispatched('${ord.id}')" class="px-3.5 py-2 rounded-xl border border-sand bg-alabaster text-charcoal text-xs font-semibold hover:bg-blush transition">
+                               Mark Dispatched
+                             </button>`
+                          : ''
+                        }
+                        <button type="button" onclick="deleteOnlineOrder('${ord.id}')" class="px-3 py-2 rounded-xl text-xs font-medium text-red-700 hover:bg-red-50 transition">
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
+          }
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // NEW BILL (PERSISTED DRAFT + ATOMIC STOCK DEDUCTION + AUTO NEXT BILL #)
+    // =========================================================================
+    function updateBillingDraft(field, value) { billingDraft[field] = value; }
+    function setBillingSearch(val) { billingSearch = val; renderCurrentView(); }
+    function setBillingCategory(cat) { billingCategory = cat; renderCurrentView(); }
+    function setBillingSizeFilter(sizeVal) { billingSizeFilter = sizeVal; renderCurrentView(); }
+    function setBillingColorFilter(colorVal) { billingColorFilter = colorVal; renderCurrentView(); }
+    function toggleBillingInStockOnly(checked) { billingInStockOnly = Boolean(checked); renderCurrentView(); }
+    function resetBillingFilters() {
+      billingSearch = '';
+      billingCategory = 'All';
+      billingSizeFilter = 'All';
+      billingColorFilter = 'All';
+      billingInStockOnly = false;
+      renderCurrentView();
+    }
+    function toggleRemoveGstOnBill(checked) { removeGstOnBill = Boolean(checked); renderCurrentView(); }
+    function setBillDiscountType(type) { billDiscountType = type === 'percent' ? 'percent' : 'flat'; recalcBillSummaryUI(); }
+    function onBillDiscountInput(val) { billDiscountInputVal = Math.max(0, Number(val) || 0); recalcBillSummaryUI(); }
+
+    function addToCart(itemId) {
+      const item = state.inventory.find(i => i.id === itemId);
+      if (!item) return;
+      if (Number(item.stock) <= 0) {
+        showToast('Item is out of stock!', 'error');
+        return;
+      }
+      const existing = cart.find(c => c.itemId === itemId);
+      if (existing) {
+        if (existing.qty >= Number(item.stock)) {
+          showToast('Maximum available stock reached (' + item.stock + ')', 'error');
+          return;
+        }
+        existing.qty += 1;
+      } else {
+        cart.push({ itemId, qty: 1, discType: 'flat', discVal: 0 });
+      }
+      renderCurrentView();
+    }
+
+    function updateCartQty(itemId, delta) {
+      const idx = cart.findIndex(c => c.itemId === itemId);
+      if (idx === -1) return;
+      const item = state.inventory.find(i => i.id === itemId);
+      const maxStock = item ? Number(item.stock) : 999;
+      const nextQty = cart[idx].qty + delta;
+      if (nextQty <= 0) cart.splice(idx, 1);
+      else if (nextQty > maxStock) {
+        showToast('Only ' + maxStock + ' units in stock.', 'error');
+        return;
+      } else cart[idx].qty = nextQty;
+      renderCurrentView();
+    }
+
+    function updateCartItemDiscount(itemId, discType, discVal) {
+      const entry = cart.find(c => c.itemId === itemId);
+      if (!entry) return;
+      entry.discType = discType === 'percent' ? 'percent' : 'flat';
+      entry.discVal = Math.max(0, Number(discVal) || 0);
+      renderCurrentView();
+    }
+
+    function clearCart() {
+      cart = [];
+      billDiscountInputVal = 0;
+      billingDraft = { customerName: '', customerPhone: '', customerGstin: '', paymentMode: 'UPI / QR' };
+      renderCurrentView();
+    }
+
+    function getCartSummary() {
+      let preBillDiscSubtotal = 0;
+      let internalTotalCost = 0;
+      let totalItemDiscounts = 0;
+
+      const baseLines = cart.map(c => {
+        const item = state.inventory.find(i => i.id === c.itemId);
+        if (!item) return null;
+        const sc = getItemSizeAndColor(item);
+        const hsnCode = item.hsnCode || getHsnForCategory(item.category);
+        const effectiveGstRate = removeGstOnBill ? 0 : Math.max(0, Number(item.gstRate) || 0);
+
+        const baseUnitSell = Math.max(0, Number(item.sellingPrice) || 0);
+        const rawDiscVal = Math.max(0, Number(c.discVal) || 0);
+        const unitDiscAmt = c.discType === 'percent'
+          ? Math.min(baseUnitSell, baseUnitSell * (Math.min(100, rawDiscVal) / 100))
+          : Math.min(baseUnitSell, rawDiscVal);
+
+        const netUnitSellBeforeBillDisc = Math.max(0, baseUnitSell - unitDiscAmt);
+        const linePreBillDiscTaxable = netUnitSellBeforeBillDisc * c.qty;
+
+        preBillDiscSubtotal += linePreBillDiscTaxable;
+        totalItemDiscounts += unitDiscAmt * c.qty;
+        internalTotalCost += (Math.max(0, Number(item.costPrice) || 0)) * c.qty;
+
+        return {
+          item,
+          displayVariant: sc.displayVariant,
+          size: sc.size,
+          color: sc.color,
+          hsnCode,
+          qty: c.qty,
+          discType: c.discType || 'flat',
+          discVal: rawDiscVal,
+          baseUnitSell,
+          unitDiscount: unitDiscAmt,
+          netUnitSellBeforeBillDisc,
+          linePreBillDiscTaxable,
+          unitCostPrice: Math.max(0, Number(item.costPrice) || 0),
+          gstRate: effectiveGstRate,
+        };
+      }).filter(Boolean);
+
+      const computedBillDiscount = billDiscountType === 'percent'
+        ? preBillDiscSubtotal * (Math.min(100, billDiscountInputVal) / 100)
+        : billDiscountInputVal;
+      const appliedDiscount = Math.min(preBillDiscSubtotal, Math.max(0, computedBillDiscount));
+
+      let subtotalExclGst = 0;
+      let totalGst = 0;
+
+      const lines = baseLines.map(l => {
+        const share = preBillDiscSubtotal > 0 ? (l.linePreBillDiscTaxable / preBillDiscSubtotal) : 0;
+        const lineBillDiscount = appliedDiscount * share;
+        const lineTaxable = Math.max(0, l.linePreBillDiscTaxable - lineBillDiscount);
+        const lineGst = lineTaxable * (l.gstRate / 100);
+        const lineTotal = lineTaxable + lineGst;
+
+        subtotalExclGst += lineTaxable;
+        totalGst += lineGst;
+
+        return {
+          ...l,
+          unitSellPrice: l.qty > 0 ? (lineTaxable / l.qty) : l.netUnitSellBeforeBillDisc,
+          lineBillDiscount,
+          lineTaxable,
+          lineGst,
+          lineTotal,
+        };
+      });
+
+      const grandTotal = Math.max(0, subtotalExclGst + totalGst);
+
+      return {
+        lines,
+        preBillDiscSubtotal,
+        subtotalExclGst,
+        totalGst,
+        totalItemDiscounts,
+        appliedDiscount,
+        grandTotal,
+        internalTotalCost,
+      };
+    }
+
+    function recalcBillSummaryUI() {
+      const summary = getCartSummary();
+      const subEl = document.getElementById('pos-subtotal-val');
+      const gstEl = document.getElementById('pos-gst-val');
+      const discComputedEl = document.getElementById('pos-disc-computed-val');
+      const grandEl = document.getElementById('pos-grand-val');
+      if (subEl) subEl.textContent = formatINR(summary.subtotalExclGst);
+      if (gstEl) gstEl.textContent = formatINR(summary.totalGst);
+      if (discComputedEl) discComputedEl.textContent = '- ' + formatINR(summary.appliedDiscount);
+      if (grandEl) grandEl.textContent = formatINR(summary.grandTotal);
+    }
+
+    async function finalizeBill() {
+      if (cart.length === 0) {
+        showToast('Add at least one item to generate a bill.', 'error');
+        return;
+      }
+
+      const summary = getCartSummary();
+      const customerName = (billingDraft.customerName || '').trim() || 'Walk-in Customer';
+      const customerPhone = (billingDraft.customerPhone || '').trim();
+      const customerGstin = (billingDraft.customerGstin || '').trim().toUpperCase();
+      const paymentMode = billingDraft.paymentMode || 'UPI / QR';
+
+      const invNum = await allocateNextInvoiceNumber();
+      const bill = {
+        id: generateId('bill'),
+        invoiceNumber: invNum,
+        createdAt: new Date().toISOString(),
+        customerName,
+        customerPhone,
+        customerGstin,
+        paymentMode,
+        gstRemoved: removeGstOnBill,
+        discountAppliedPreGst: true,
+        discountType: billDiscountType,
+        discountValue: billDiscountInputVal,
+        discount: summary.appliedDiscount,
+        items: summary.lines.map(l => ({
+          itemId: l.item.id,
+          hsnCode: l.hsnCode,
+          name: l.item.name,
+          category: normalizeCategoryName(l.item.category),
+          size: l.size,
+          color: l.color,
+          variant: l.displayVariant,
+          qty: l.qty,
+          baseUnitSell: l.baseUnitSell,
+          unitDiscount: l.unitDiscount,
+          unitSellPrice: l.unitSellPrice,
+          unitCostPrice: l.unitCostPrice,
+          gstRate: l.gstRate,
+          lineTaxable: l.lineTaxable,
+          lineGst: l.lineGst,
+          lineTotal: l.lineTotal,
+        })),
+        subtotalExclGst: summary.subtotalExclGst,
+        totalGst: summary.totalGst,
+        grandTotal: summary.grandTotal,
+        internalTotalCost: summary.internalTotalCost,
+      };
+
+      // Transaction-safe stock deduction prevents multi-device overwrites
+      for (const l of summary.lines) {
+        const invItem = state.inventory.find(i => i.id === l.item.id);
+        if (invItem) {
+          invItem.stock = Math.max(0, Number(invItem.stock) - l.qty);
+          if (db && currentUser) {
+            try {
+              const itemRef = getStorePaths(storeSyncCode).inventoryDoc(invItem.id);
+              await runTransaction(db, async (tx) => {
+                const snap = await tx.get(itemRef);
+                if (snap.exists()) {
+                  const curStock = Math.max(0, Number(snap.data().stock) || 0);
+                  tx.set(itemRef, { stock: Math.max(0, curStock - l.qty) }, { merge: true });
+                } else {
+                  tx.set(itemRef, invItem);
+                }
+              });
+            } catch (txErr) {
+              await pushInventoryItemToCloud(invItem);
+            }
+          } else {
+            saveLocalCache();
+          }
+        }
+      }
+
+      state.bills.unshift(bill);
+      syncNextInvoiceNumberFromBills();
+      cart = [];
+      billDiscountInputVal = 0;
+      billingDraft = { customerName: '', customerPhone: '', customerGstin: '', paymentMode: 'UPI / QR' };
+
+      await pushBillToCloud(bill);
+      await pushSettingsToCloud();
+
+      renderCurrentView();
+      openInvoiceModal(bill.id);
+      showToast((removeGstOnBill ? 'Estimate / Bill ' : 'Tax Invoice ') + invNum + ' generated!');
+    }
+
+    function renderBillingView() {
+      const availableSizes = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).size).filter(Boolean))).sort();
+      const availableColors = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).color).filter(Boolean))).sort();
+
+      const query = billingSearch.trim().toLowerCase();
+      const filtered = state.inventory.filter(item => {
+        const normCat = normalizeCategoryName(item.category);
+        const sc = getItemSizeAndColor(item);
+        const matchCat = billingCategory === 'All' || normCat === billingCategory;
+        const matchSize = billingSizeFilter === 'All' || sc.size.toLowerCase() === billingSizeFilter.toLowerCase();
+        const matchColor = billingColorFilter === 'All' || sc.color.toLowerCase() === billingColorFilter.toLowerCase();
+        const matchStock = !billingInStockOnly || Number(item.stock) > 0;
+        const matchSearch = !query ||
+          item.name.toLowerCase().includes(query) ||
+          normCat.toLowerCase().includes(query) ||
+          sc.size.toLowerCase().includes(query) ||
+          sc.color.toLowerCase().includes(query) ||
+          sc.displayVariant.toLowerCase().includes(query);
+        return matchCat && matchSize && matchColor && matchStock && matchSearch;
+      });
+
+      const hasActiveBillingFilters =
+        billingSearch ||
+        billingCategory !== 'All' ||
+        billingSizeFilter !== 'All' ||
+        billingColorFilter !== 'All' ||
+        billingInStockOnly;
+
+      const summary = getCartSummary();
+
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="font-serif text-2xl font-bold text-charcoal">New Customer Bill</h2>
+            <p class="text-xs text-muted mt-0.5">Filter products by Type, Size, Colour, or In-Stock availability to add items quickly.</p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-sand p-4 sm:p-5 shadow-sm space-y-3.5">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div class="sm:col-span-5">
+                  <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Search Product</label>
+                  <input id="billing-search-input" type="text" value="${escapeHtml(billingSearch)}" oninput="setBillingSearch(this.value)" placeholder="Search name, size, colour..." class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy" />
+                </div>
+                <div class="sm:col-span-3">
+                  <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Type</label>
+                  <select onchange="setBillingCategory(this.value)" class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
+                    <option value="All" ${billingCategory === 'All' ? 'selected' : ''}>All Types</option>
+                    ${CATEGORIES.map(c => `<option value="${c}" ${billingCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Size</label>
+                  <select onchange="setBillingSizeFilter(this.value)" class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
+                    <option value="All" ${billingSizeFilter === 'All' ? 'selected' : ''}>All Sizes</option>
+                    ${availableSizes.map(sz => `<option value="${escapeHtml(sz)}" ${billingSizeFilter === sz ? 'selected' : ''}>${escapeHtml(sz)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Colour</label>
+                  <select onchange="setBillingColorFilter(this.value)" class="w-full px-2.5 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
+                    <option value="All" ${billingColorFilter === 'All' ? 'selected' : ''}>All Colours</option>
+                    ${availableColors.map(cl => `<option value="${escapeHtml(cl)}" ${billingColorFilter === cl ? 'selected' : ''}>${escapeHtml(cl)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div class="flex flex-wrap gap-1.5">
+                  ${['All', ...CATEGORIES].map(cat => `
+                    <button onclick="setBillingCategory('${cat}')" class="px-3 py-1 rounded-xl text-xs font-semibold transition ${billingCategory === cat ? 'bg-burgundy text-white' : 'bg-alabaster text-charcoal hover:bg-blush'}">
+                      ${escapeHtml(cat)}
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="flex items-center gap-3">
+                  <label class="inline-flex items-center gap-1.5 text-xs font-medium text-charcoal cursor-pointer select-none">
+                    <input type="checkbox" ${billingInStockOnly ? 'checked' : ''} onchange="toggleBillingInStockOnly(this.checked)" class="w-3.5 h-3.5 accent-burgundy rounded cursor-pointer" />
+                    <span>In Stock Only</span>
+                  </label>
+                  ${hasActiveBillingFilters ? `<button onclick="resetBillingFilters()" class="text-xs font-semibold text-burgundy hover:underline">Reset</button>` : ''}
+                </div>
+              </div>
+
+              ${filtered.length === 0
+                ? `<div class="p-8 text-center text-xs text-muted bg-alabaster rounded-xl">No matching products found.</div>`
+                : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[62vh] overflow-y-auto pr-1">
+                    ${filtered.map(item => {
+                      const effectiveRate = removeGstOnBill ? 0 : item.gstRate;
+                      const m = calcUnitMetrics(item.costPrice, item.sellingPrice, effectiveRate);
+                      const sc = getItemSizeAndColor(item);
+                      const hsn = item.hsnCode || getHsnForCategory(item.category);
+                      const inCart = cart.find(c => c.itemId === item.id);
+                      const outOfStock = Number(item.stock) <= 0;
+                      const thumbSrc = item.thumbUrl || item.imageUrl || '';
+                      return `
+                        <div class="p-3.5 rounded-xl border ${inCart ? 'border-burgundy bg-blush/50' : 'border-sand bg-alabaster/60'} flex flex-col justify-between gap-2.5">
+                          <div>
+                            <div class="flex items-start justify-between gap-2">
+                              <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-sand text-muted">${escapeHtml(normalizeCategoryName(item.category))} • HSN ${escapeHtml(hsn)}</span>
+                              <span class="text-xs font-medium shrink-0 ${outOfStock ? 'text-red-600' : 'text-muted'}">${outOfStock ? 'Out of Stock' : item.stock + ' in stock'}</span>
+                            </div>
+                            <div class="flex items-start gap-2.5 mt-2">
+                              ${thumbSrc ? `<img src="${thumbSrc}" loading="lazy" decoding="async" alt="${escapeHtml(item.name)}" class="w-14 h-14 rounded-xl object-contain border border-sand shrink-0 bg-white p-0.5" />` : ''}
+                              <div class="min-w-0">
+                                <h4 class="font-semibold text-sm text-charcoal leading-snug">${escapeHtml(item.name)}</h4>
+                                ${sc.displayVariant ? `<p class="text-xs text-burgundy font-medium mt-0.5">${escapeHtml(sc.displayVariant)}</p>` : ''}
+                              </div>
+                            </div>
+                          </div>
+                          <div class="flex items-center justify-between pt-2 border-t border-sand/60">
+                            <div>
+                              <p class="text-sm font-bold text-burgundy">${formatINRCompact(m.customerPriceInclGst)}</p>
+                              <p class="text-[10px] text-muted">${removeGstOnBill ? 'GST Removed (0%)' : 'Incl. ' + m.rate + '% GST'}</p>
+                            </div>
+                            <button onclick="addToCart('${item.id}')" ${outOfStock ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${outOfStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-burgundy text-white hover:bg-burgundy-dark shadow-sm'}">
+                              ${inCart ? '+ Add (' + inCart.qty + ')' : '+ Add'}
+                            </button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>`
+              }
+            </div>
+
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-sand p-4 sm:p-5 shadow-sm space-y-4">
+              <div class="flex items-center justify-between border-b border-sand pb-3">
+                <div>
+                  <h3 class="font-serif text-lg font-bold text-charcoal">Current Bill</h3>
+                  <p class="text-[11px] text-muted">Next Bill #: <span class="font-semibold text-burgundy">${escapeHtml(state.settings.invoicePrefix)}-${computeNextInvoiceNumberFromBills()}</span></p>
+                </div>
+                ${cart.length > 0 ? `<button onclick="clearCart()" class="text-xs text-red-600 font-medium hover:underline">Clear</button>` : ''}
+              </div>
+
+              <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-alabaster border border-sand cursor-pointer select-none">
+                <div>
+                  <span class="text-xs font-bold text-charcoal block">Remove GST from this Bill</span>
+                  <span class="text-[10px] text-muted">Sets GST to 0% for direct non-GST billing</span>
+                </div>
+                <input type="checkbox" ${removeGstOnBill ? 'checked' : ''} onchange="toggleRemoveGstOnBill(this.checked)" class="w-4 h-4 accent-burgundy rounded cursor-pointer" />
+              </label>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input id="bill-cust-name" type="text" value="${escapeHtml(billingDraft.customerName)}" oninput="updateBillingDraft('customerName', this.value)" placeholder="Customer Name (Optional)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy" />
+                <input id="bill-cust-phone" type="tel" value="${escapeHtml(billingDraft.customerPhone)}" oninput="updateBillingDraft('customerPhone', this.value)" placeholder="WhatsApp / Mobile Number" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy" />
+                <input id="bill-cust-gstin" type="text" value="${escapeHtml(billingDraft.customerGstin)}" oninput="updateBillingDraft('customerGstin', this.value)" placeholder="Customer GSTIN (Optional)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs uppercase focus:outline-none focus:border-burgundy" />
+                <select id="bill-payment-mode" onchange="updateBillingDraft('paymentMode', this.value)" class="px-3 py-2 rounded-xl border border-sand bg-alabaster/70 text-xs focus:outline-none focus:border-burgundy">
+                  <option value="UPI / QR" ${billingDraft.paymentMode === 'UPI / QR' ? 'selected' : ''}>UPI / QR</option>
+                  <option value="Cash" ${billingDraft.paymentMode === 'Cash' ? 'selected' : ''}>Cash</option>
+                  <option value="Card" ${billingDraft.paymentMode === 'Card' ? 'selected' : ''}>Card</option>
+                  <option value="Bank Transfer" ${billingDraft.paymentMode === 'Bank Transfer' ? 'selected' : ''}>Bank Transfer</option>
+                </select>
+              </div>
+
+              ${summary.lines.length === 0
+                ? `<div class="p-8 text-center rounded-xl bg-alabaster border border-dashed border-sand text-xs text-muted">Select items from the left to build a bill.</div>`
+                : `<div class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                    ${summary.lines.map(l => `
+                      <div class="p-3 rounded-xl bg-alabaster border border-sand space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                          <div class="min-w-0">
+                            <p class="text-xs font-semibold text-charcoal truncate">${escapeHtml(l.item.name)}</p>
+                            <p class="text-[11px] text-muted">
+                              ${l.unitDiscount > 0 ? `<span class="line-through">${formatINRCompact(l.baseUnitSell)}</span> ` : ''}
+                              <strong>${formatINRCompact(l.unitSellPrice)}</strong> × ${l.qty} • ${removeGstOnBill ? 'No GST' : l.gstRate + '% GST'}
+                            </p>
+                          </div>
+                          <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex items-center border border-sand rounded-lg bg-white overflow-hidden">
+                              <button onclick="updateCartQty('${l.item.id}', -1)" class="px-2 py-1 text-xs font-bold hover:bg-alabaster">-</button>
+                              <span class="px-2 py-1 text-xs font-semibold">${l.qty}</span>
+                              <button onclick="updateCartQty('${l.item.id}', 1)" class="px-2 py-1 text-xs font-bold hover:bg-alabaster">+</button>
+                            </div>
+                            <span class="text-xs font-bold text-charcoal w-16 text-right">${formatINRCompact(l.lineTotal)}</span>
+                          </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-sand/60 text-[11px]">
+                          <span class="text-muted">Item Discount / unit:</span>
+                          <div class="flex items-center gap-1">
+                            <select onchange="updateCartItemDiscount('${l.item.id}', this.value, ${l.discVal})" class="px-1.5 py-0.5 rounded border border-sand bg-white text-[11px] font-semibold text-charcoal">
+                              <option value="flat" ${l.discType === 'flat' ? 'selected' : ''}>₹</option>
+                              <option value="percent" ${l.discType === 'percent' ? 'selected' : ''}>%</option>
+                            </select>
+                            <input type="number" min="0" step="1" value="${l.discVal || ''}" placeholder="0" onchange="updateCartItemDiscount('${l.item.id}', '${l.discType}', this.value)" class="w-16 text-right px-2 py-0.5 rounded border border-sand bg-white text-[11px] font-semibold text-charcoal" />
+                          </div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>`
+              }
+
+              <div class="border-t border-sand pt-3 space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2 text-muted">
+                  <span>Bill Discount (Pre-GST):</span>
+                  <div class="flex items-center gap-1.5">
+                    <div class="inline-flex rounded-lg border border-sand overflow-hidden bg-alabaster">
+                      <button type="button" onclick="setBillDiscountType('flat'); renderCurrentView();" class="px-2 py-1 text-[11px] font-bold ${billDiscountType === 'flat' ? 'bg-burgundy text-white' : 'text-charcoal'}">₹</button>
+                      <button type="button" onclick="setBillDiscountType('percent'); renderCurrentView();" class="px-2 py-1 text-[11px] font-bold ${billDiscountType === 'percent' ? 'bg-burgundy text-white' : 'text-charcoal'}">%</button>
+                    </div>
+                    <input id="bill-discount" type="number" min="0" step="1" value="${billDiscountInputVal || ''}" placeholder="0" oninput="onBillDiscountInput(this.value)" class="w-20 text-right px-2.5 py-1 rounded-lg border border-sand bg-alabaster text-xs font-semibold text-charcoal" />
+                  </div>
+                </div>
+                <div class="flex justify-between text-[11px] text-emerald-700">
+                  <span>Applied Bill Discount</span>
+                  <span id="pos-disc-computed-val" class="font-semibold">- ${formatINR(summary.appliedDiscount)}</span>
+                </div>
+                <div class="flex justify-between text-muted">
+                  <span>Taxable Subtotal ${removeGstOnBill ? '(No GST)' : '(After Discount)'}</span>
+                  <span id="pos-subtotal-val" class="font-medium text-charcoal">${formatINR(summary.subtotalExclGst)}</span>
+                </div>
+                <div class="flex justify-between text-muted">
+                  <span>Total GST ${removeGstOnBill ? '(Removed)' : '(CGST + SGST)'}</span>
+                  <span id="pos-gst-val" class="font-medium text-charcoal">${formatINR(summary.totalGst)}</span>
+                </div>
+                <div class="flex justify-between items-center pt-2 border-t border-sand text-base font-bold text-burgundy">
+                  <span>Grand Total</span>
+                  <span id="pos-grand-val">${formatINR(summary.grandTotal)}</span>
+                </div>
+              </div>
+
+              <button onclick="finalizeBill()" class="w-full py-3 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-md">
+                ${removeGstOnBill ? 'Generate Bill & Deduct Stock' : 'Generate Tax Invoice & Deduct Stock'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+      // =========================================================================
     // INVENTORY & PRICING VIEW (1600px HD PHOTO + 320px INSTANT THUMBNAILS)
     // =========================================================================
     function setInvSearch(val) { invSearch = val; renderCurrentView(); }
