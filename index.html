@@ -17,15 +17,26 @@
   <!-- Brand Favicon matching House of Akruthi Logo -->
   <link id="hoa-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='60' fill='%23F29595'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%23FCE27C' stroke-width='1.8'/%3E%3Ctext x='60' y='76' text-anchor='middle' font-family='Georgia,serif' font-size='48' font-weight='500' fill='%23FCE27C'%3EA%3C/text%3E%3C/svg%3E" />
 
-  <!-- Google Fonts: Cinzel (Logo Serif), Playfair Display & Inter -->
+  <!-- Preconnect & Module Preloads for Instant First-Time Load -->
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js" />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js" />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js" />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js" />
+
+  <!-- Google Fonts: Cinzel (Logo Serif), Playfair Display & Inter -->
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- html2pdf.js for direct PDF download -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- html2pdf.js loaded with defer so it never delays first paint -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
   <script>
     tailwind.config = {
@@ -1129,7 +1140,7 @@
       }
       return null;
     }
-    // =========================================================================
+// =========================================================================
     // FACE ID / BIOMETRIC PASSKEY AUTHENTICATION (WEBAUTHN)
     // =========================================================================
     function isBiometricSupported() {
@@ -1279,6 +1290,7 @@
       return {
         safeCode,
         settingsDoc: doc(db, 'hoa_stores', safeCode),
+        publicCatalogDoc: doc(db, 'hoa_stores', safeCode, 'public', 'catalog'),
         inventoryCol: collection(db, 'hoa_stores', safeCode, 'inventory'),
         inventoryDoc: (id) => doc(db, 'hoa_stores', safeCode, 'inventory', id),
         billsCol: collection(db, 'hoa_stores', safeCode, 'bills'),
@@ -1296,7 +1308,11 @@
         const safeName = `${Date.now()}_${String(filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
         const path = `hoa_stores/${storeSyncCode}/${folder}/${safeName}`;
         const fileRef = storageRef(storage, path);
-        await uploadBytes(fileRef, blob, { contentType });
+        const isImmutableAsset = folder === 'inventory_photos' || folder === 'inventory_thumbs' || folder === 'lookbook_slides';
+        const metadata = isImmutableAsset
+          ? { contentType, cacheControl: 'public, max-age=31536000, immutable' }
+          : { contentType };
+        await uploadBytes(fileRef, blob, metadata);
         return await getDownloadURL(fileRef);
       } catch (err) {
         console.warn('Firebase Storage upload unavailable, checking inline fallback:', err);
@@ -1413,6 +1429,10 @@
         saveLocalCache();
         updateSidebarBadges();
         scheduleRender();
+        if (!hasPublishedInitialCatalog && items.length > 0 && !snap.metadata.fromCache) {
+          hasPublishedInitialCatalog = true;
+          schedulePublicCatalogPublish(1000);
+        }
       });
 
       unsubBills = onSnapshot(paths.billsCol, (snap) => {
@@ -1452,7 +1472,90 @@
     function refreshCloudSyncNow() {
       if (!db || !currentUser) initCloudSync();
       else attachStoreListeners(storeSyncCode);
+      schedulePublicCatalogPublish(300);
       showToast('Re-synced with live cloud (' + storeSyncCode + ')!');
+    }
+
+    // =========================================================================
+    // SINGLE-DOCUMENT PUBLIC CATALOG SNAPSHOT (INSTANT FIRST-TIME STOREFRONT LOAD)
+    // Publishes ONLY customer-safe fields (no cost prices!) in 1 tiny Firestore doc
+    // so brand-new storefront visitors load the entire catalog in 1 fast request.
+    // =========================================================================
+    let publicCatalogPublishTimer = null;
+    let hasPublishedInitialCatalog = false;
+
+    function schedulePublicCatalogPublish(delayMs = 500) {
+      if (!db || !currentUser || !state) return;
+      if (publicCatalogPublishTimer) clearTimeout(publicCatalogPublishTimer);
+      publicCatalogPublishTimer = setTimeout(() => {
+        publicCatalogPublishTimer = null;
+        publishPublicCatalogSnapshot(false);
+      }, delayMs);
+    }
+
+    async function publishPublicCatalogSnapshot(showSuccessToast = false) {
+      if (!db || !currentUser || !state) return false;
+      try {
+        const s = state.settings || createDefaultSettings();
+        const publicSettings = {
+          storeName: s.storeName || OFFICIAL_DEFAULTS.storeName,
+          tagline: s.tagline || OFFICIAL_DEFAULTS.tagline,
+          address: s.address || OFFICIAL_DEFAULTS.address,
+          phone: s.phone || OFFICIAL_DEFAULTS.phone,
+          instagram: s.instagram || OFFICIAL_DEFAULTS.instagram,
+          upiId: s.upiId || OFFICIAL_DEFAULTS.upiId,
+          merchantCategoryCode: s.merchantCategoryCode || '5691',
+          customLogoUrl: (s.customLogoUrl && s.customLogoUrl.startsWith('data:') && s.customLogoUrl.length > 60000) ? '' : (s.customLogoUrl || ''),
+          lookbookSlides: mergeLookbookSlides(s.lookbookSlides).map(sl => ({
+            category: sl.category,
+            title: sl.title,
+            tag: sl.tag,
+            imageUrl: (sl.imageUrl && sl.imageUrl.startsWith('data:') && sl.imageUrl.length > 90000) ? '' : (sl.imageUrl || ''),
+          })),
+        };
+
+        const publicItems = (state.inventory || []).map(item => {
+          const normCat = normalizeCategoryName(item.category);
+          const sc = getItemSizeAndColor(item);
+          const sellExcl = Math.max(0, Number(item.sellingPrice) || 0);
+          const gstRate = Math.max(0, Number(item.gstRate) || 0);
+          const customerPrice = Math.round((sellExcl * (1 + gstRate / 100)) * 100) / 100;
+          const safeImg = (item.imageUrl && item.imageUrl.startsWith('data:') && item.imageUrl.length > 25000) ? '' : (item.imageUrl || '');
+          const safeThumb = (item.thumbUrl && item.thumbUrl.startsWith('data:') && item.thumbUrl.length > 25000) ? '' : (item.thumbUrl || '');
+          return {
+            id: item.id,
+            name: String(item.name || '').trim(),
+            category: normCat,
+            hsnCode: item.hsnCode || getHsnForCategory(normCat),
+            size: sc.size,
+            color: sc.color,
+            sellingPrice: sellExcl,
+            customerPrice,
+            gstRate,
+            stock: Math.max(0, Number(item.stock) || 0),
+            imageUrl: safeImg,
+            thumbUrl: safeThumb,
+            createdAt: Number(item.createdAt) || 0,
+          };
+        });
+
+        await setDoc(getStorePaths(storeSyncCode).publicCatalogDoc, {
+          updatedAt: Date.now(),
+          settings: publicSettings,
+          items: publicItems,
+        });
+
+        if (showSuccessToast) {
+          showToast(`Fast Storefront Snapshot synced (${publicItems.length} items ready for instant first-time load)!`);
+        }
+        return true;
+      } catch (err) {
+        console.warn('Public catalog snapshot skipped:', err);
+        if (showSuccessToast) {
+          showToast('Could not publish Fast Storefront Snapshot. Check connection.', 'error');
+        }
+        return false;
+      }
     }
 
     async function pushSettingsToCloud() {
@@ -1460,6 +1563,7 @@
       if (!db || !currentUser) return true;
       try {
         await setDoc(getStorePaths(storeSyncCode).settingsDoc, state.settings, { merge: true });
+        schedulePublicCatalogPublish();
         return true;
       } catch (e) {
         console.error('Failed to sync settings:', e);
@@ -1473,6 +1577,7 @@
       if (!db || !currentUser) return true;
       try {
         await setDoc(getStorePaths(storeSyncCode).inventoryDoc(item.id), item);
+        schedulePublicCatalogPublish();
         return true;
       } catch (e) {
         console.error('Failed to sync inventory item:', e);
@@ -1486,6 +1591,7 @@
       if (!db || !currentUser) return true;
       try {
         await deleteDoc(getStorePaths(storeSyncCode).inventoryDoc(itemId));
+        schedulePublicCatalogPublish();
         return true;
       } catch (e) {
         console.error('Failed to delete inventory item:', e);
@@ -1582,6 +1688,7 @@
         for (const bill of state.bills) await setDoc(paths.billsDoc(bill.id), bill);
         for (const ord of (state.onlineOrders || [])) await setDoc(paths.onlineOrdersDoc(ord.id), ord);
         for (const exp of (state.expenses || [])) await setDoc(paths.expensesDoc(exp.id), exp);
+        schedulePublicCatalogPublish(300);
       } catch (e) {
         console.error('Full cloud sync error:', e);
         showToast('Some records failed to sync to cloud.', 'error');
@@ -1589,16 +1696,17 @@
     }
 
     // =========================================================================
-    // SMART WEBP IMAGE OPTIMIZATION ENGINE (80–95% SMALLER, 1600px HD QUALITY)
-    // Speeds up BOTH Admin Portal and Customer Storefront dramatically!
+    // SMART WEBP IMAGE OPTIMIZATION ENGINE (80–95% SMALLER, RETINA SHARP)
     // =========================================================================
-    const WEBP_PRODUCT_MAX_DIM = 1600;      // Crisp 1600px HD zoom for fabric embroidery clarity
-    const WEBP_PRODUCT_QUALITY = 0.85;      // High-detail WebP (~110–190 KB vs 5–10 MB raw)
-    const WEBP_THUMB_MAX_DIM = 320;         // Instant-load grid thumbnail (~12–18 KB)
-    const WEBP_THUMB_QUALITY = 0.78;
-    const WEBP_INLINE_MAX_CHARS = 140000;   // ~105 KB max if stored inline in Firestore
-    const WEBP_LOOKBOOK_MAX_DIM = 1600;     // Crisp 1600px HD lookbook carousel banners
+    const WEBP_PRODUCT_MAX_DIM = 1600;
+    const WEBP_PRODUCT_QUALITY = 0.86;
+    const WEBP_THUMB_MAX_DIM = 600;
+    const WEBP_THUMB_QUALITY = 0.85;
+    const WEBP_THUMB_VERSION = 2;
+    const WEBP_INLINE_MAX_CHARS = 140000;
+    const WEBP_LOOKBOOK_MAX_DIM = 1600;
     let pendingItemThumb = null;
+    let pendingItemThumbVersion = 0;
     let isOptimizingAllPhotos = false;
 
     function detectWebpSupport() {
@@ -1622,15 +1730,13 @@
         };
         img.onerror = () => {
           if (objectUrl) URL.revokeObjectURL(objectUrl);
-          reject(new Error('Could not decode image'));
+          reject(new Error('Failed to decode image'));
         };
-        if (source instanceof Blob || source instanceof File) {
+        if (source instanceof Blob) {
           objectUrl = URL.createObjectURL(source);
           img.src = objectUrl;
         } else if (typeof source === 'string') {
-          if (source.startsWith('http://') || source.startsWith('https://')) {
-            img.crossOrigin = 'anonymous';
-          }
+          if (!source.startsWith('data:')) img.crossOrigin = 'anonymous';
           img.src = source;
         } else {
           reject(new Error('Unsupported image source'));
@@ -1642,6 +1748,38 @@
       return new Promise((resolve) => {
         canvas.toBlob((blob) => resolve(blob), mime, quality);
       });
+    }
+
+    function renderSharpResizedCanvas(img, targetW, targetH) {
+      let curSource = img;
+      let curW = img.naturalWidth || img.width;
+      let curH = img.naturalHeight || img.height;
+      let steps = 0;
+
+      while ((curW > targetW * 2 || curH > targetH * 2) && steps < 5) {
+        const nextW = Math.max(targetW, Math.round(curW * 0.5));
+        const nextH = Math.max(targetH, Math.round(curH * 0.5));
+        const stepCanvas = document.createElement('canvas');
+        stepCanvas.width = nextW;
+        stepCanvas.height = nextH;
+        const stepCtx = stepCanvas.getContext('2d');
+        stepCtx.imageSmoothingEnabled = true;
+        stepCtx.imageSmoothingQuality = 'high';
+        stepCtx.drawImage(curSource, 0, 0, nextW, nextH);
+        curSource = stepCanvas;
+        curW = nextW;
+        curH = nextH;
+        steps++;
+      }
+
+      const finalCanvas = document.createElement('canvas');
+      finalCanvas.width = targetW;
+      finalCanvas.height = targetH;
+      const finalCtx = finalCanvas.getContext('2d');
+      finalCtx.imageSmoothingEnabled = true;
+      finalCtx.imageSmoothingQuality = 'high';
+      finalCtx.drawImage(curSource, 0, 0, targetW, targetH);
+      return finalCanvas;
     }
 
     async function encodeImageWithQuality(source, { maxDim = WEBP_PRODUCT_MAX_DIM, quality = WEBP_PRODUCT_QUALITY, maxDataUrlChars = 0 } = {}) {
@@ -1659,17 +1797,13 @@
 
       let bestResult = null;
       for (const dim of dimsToTry) {
-        const scale = Math.min(1, dim / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
-        const w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
-        const h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+        const srcW = img.naturalWidth || img.width;
+        const srcH = img.naturalHeight || img.height;
+        const scale = Math.min(1, dim / Math.max(srcW, srcH));
+        const w = Math.max(1, Math.round(srcW * scale));
+        const h = Math.max(1, Math.round(srcH * scale));
 
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, w, h);
+        const canvas = renderSharpResizedCanvas(img, w, h);
 
         for (const q of qualitiesToTry) {
           const dataUrl = canvas.toDataURL(mime, q);
@@ -1700,10 +1834,8 @@
       const thumbOpt = await encodeImageWithQuality(fileOrBlob, {
         maxDim: WEBP_THUMB_MAX_DIM,
         quality: WEBP_THUMB_QUALITY,
-        maxDataUrlChars: 32000,
       });
 
-      // Upload already-optimized crisp WebP to Firebase Storage (instead of raw 5–10 MB phone photo!)
       if (fullOpt.blob) {
         const cloudUrl = await uploadBlobToCloudStorage(
           'inventory_photos',
@@ -1716,7 +1848,7 @@
           if (thumbOpt.blob) {
             const uploadedThumb = await uploadBlobToCloudStorage(
               'inventory_thumbs',
-              `${cleanBase}_thumb.${thumbOpt.ext}`,
+              `${cleanBase}_thumb600.${thumbOpt.ext}`,
               thumbOpt.blob,
               thumbOpt.mime
             );
@@ -1725,6 +1857,7 @@
           return {
             url: cloudUrl,
             thumbUrl: thumbCloudUrl,
+            thumbVersion: WEBP_THUMB_VERSION,
             viaCloud: true,
             width: fullOpt.width,
             height: fullOpt.height,
@@ -1733,15 +1866,20 @@
         }
       }
 
-      // Compact WebP Firestore fallback (< 105 KB instead of 700 KB JPEG!)
       const inlineOpt = await encodeImageWithQuality(fileOrBlob, {
         maxDim: 1200,
-        quality: 0.80,
+        quality: 0.82,
         maxDataUrlChars: WEBP_INLINE_MAX_CHARS,
+      });
+      const inlineThumbOpt = await encodeImageWithQuality(fileOrBlob, {
+        maxDim: 480,
+        quality: 0.80,
+        maxDataUrlChars: 42000,
       });
       return {
         url: inlineOpt.dataUrl,
-        thumbUrl: thumbOpt.dataUrl,
+        thumbUrl: inlineThumbOpt.dataUrl,
+        thumbVersion: WEBP_THUMB_VERSION,
         viaCloud: false,
         width: inlineOpt.width,
         height: inlineOpt.height,
@@ -1753,7 +1891,7 @@
       const cleanBase = String((file && file.name) || 'slide').replace(/\.[^.]+$/, '');
       const fullOpt = await encodeImageWithQuality(file, {
         maxDim: WEBP_LOOKBOOK_MAX_DIM,
-        quality: 0.85,
+        quality: 0.86,
       });
 
       if (fullOpt.blob) {
@@ -1768,7 +1906,7 @@
 
       const inlineOpt = await encodeImageWithQuality(file, {
         maxDim: 1120,
-        quality: 0.80,
+        quality: 0.82,
         maxDataUrlChars: 135000,
       });
       return { url: inlineOpt.dataUrl, viaCloud: false, bytes: inlineOpt.bytes };
@@ -1790,10 +1928,10 @@
         return;
       }
 
-      openModal('Optimizing Store Photos (1600px HD WebP)', `
+      openModal('Optimizing Store Photos (1600px HD + 600px Retina Thumbs)', `
         <div class="space-y-4">
           <p class="text-xs text-muted leading-relaxed">
-            Converting heavy product &amp; lookbook images to crisp <strong>1600px HD WebP</strong> (for clear embroidery zoom) + instant <strong>320px thumbnails</strong>. Both your Admin Portal and Storefront will load dramatically faster.
+            Upgrading product &amp; lookbook images to crisp <strong>1600px HD WebP</strong> + step-sharpened <strong>600px Retina thumbnails</strong> with 1-year browser caching.
           </p>
           <div class="w-full h-3 rounded-full bg-alabaster border border-sand overflow-hidden">
             <div id="opt-progress-bar" class="h-full bg-burgundy transition-all duration-200" style="width: 4%"></div>
@@ -1819,19 +1957,17 @@
       };
 
       try {
-        // 1. Optimize Inventory Product Photos
         for (const item of itemsWithPhotos) {
           processed++;
           updateProgress(`Optimizing (${processed}/${totalTasks}): ${item.name}`);
 
           const src = item.imageUrl;
-          // Skip if already an optimized Storage WebP with a thumbnail
-          if (src.startsWith('http') && src.includes('.webp') && item.thumbUrl) {
+          const hasSharpThumb = item.thumbUrl && Number(item.thumbVersion) >= WEBP_THUMB_VERSION;
+          if (src.startsWith('http') && src.includes('.webp') && hasSharpThumb) {
             skippedCount++;
             continue;
           }
-          // Skip if already a tiny inline WebP with a thumbnail
-          if (src.startsWith('data:image/webp') && src.length <= WEBP_INLINE_MAX_CHARS && item.thumbUrl) {
+          if (src.startsWith('data:image/webp') && src.length <= WEBP_INLINE_MAX_CHARS && hasSharpThumb) {
             skippedCount++;
             continue;
           }
@@ -1846,11 +1982,6 @@
               if (!resp.ok) throw new Error('Fetch failed');
               const fetchedBlob = await resp.blob();
               origSize = fetchedBlob.size;
-              // Skip small already-lightweight Storage images if they have thumbnails
-              if (origSize < 120 * 1024 && item.thumbUrl) {
-                skippedCount++;
-                continue;
-              }
               blobSource = fetchedBlob;
             }
 
@@ -1859,6 +1990,7 @@
             bytesAfter += res.bytes || 0;
             item.imageUrl = res.url;
             item.thumbUrl = res.thumbUrl;
+            item.thumbVersion = res.thumbVersion;
             await pushInventoryItemToCloud(item);
             optimizedCount++;
           } catch (err) {
@@ -1866,7 +1998,6 @@
           }
         }
 
-        // 2. Optimize Lookbook Carousel Slides
         let slidesChanged = false;
         const currentSlides = mergeLookbookSlides(state.settings.lookbookSlides);
         for (const sl of currentSlides) {
@@ -1895,10 +2026,10 @@
               origSize = fetchedBlob.size;
               blobSource = fetchedBlob;
             }
-            const res = await encodeLookbookImageSafe(blobSource);
+            const optSlide = await encodeLookbookImageSafe(blobSource);
             bytesBefore += origSize;
-            bytesAfter += res.bytes || 0;
-            sl.imageUrl = res.url;
+            bytesAfter += optSlide.bytes || 0;
+            sl.imageUrl = optSlide.url;
             slidesChanged = true;
             optimizedCount++;
           } catch (err) {
@@ -1910,24 +2041,21 @@
           state.settings.lookbookSlides = currentSlides;
           await pushSettingsToCloud();
         }
+        await publishPublicCatalogSnapshot(false);
 
-        updateProgress(`Completed! Processed ${totalTasks} photo(s).`);
-        const mbBefore = (bytesBefore / (1024 * 1024)).toFixed(2);
-        const mbAfter = (bytesAfter / (1024 * 1024)).toFixed(2);
-        const pctSaved = bytesBefore > 0 ? Math.max(0, Math.round((1 - bytesAfter / bytesBefore) * 100)) : 0;
-
-        const box = document.getElementById('opt-summary-box');
-        if (box) {
-          box.classList.remove('hidden');
-          box.innerHTML = `
-            <p class="font-bold">Optimization Complete!</p>
-            <p><strong>${optimizedCount}</strong> photo(s) compressed to crisp WebP • <strong>${skippedCount}</strong> already optimized.</p>
-            ${bytesBefore > 0 ? `<p>Total size reduced from <strong>${mbBefore} MB</strong> to <strong>${mbAfter} MB</strong> (<strong>${pctSaved}% smaller</strong>)!</p>` : ''}
-            ${corsBlockedCount > 0 ? `<p class="text-[11px] text-amber-800 mt-1">${corsBlockedCount} older cloud-hosted photo(s) couldn't be fetched due to Storage CORS; re-uploading them will automatically convert them to WebP.</p>` : ''}
+        updateProgress('Optimization Complete!');
+        const savedMb = Math.max(0, (bytesBefore - bytesAfter) / (1024 * 1024)).toFixed(2);
+        const summaryBox = document.getElementById('opt-summary-box');
+        if (summaryBox) {
+          summaryBox.classList.remove('hidden');
+          summaryBox.innerHTML = `
+            <p class="font-bold">✓ Done! ${optimizedCount} photo(s) upgraded to 1600px HD WebP + 600px Retina thumbnails.</p>
+            ${bytesBefore > bytesAfter ? `<p>Total data saved per page load: <strong>${savedMb} MB</strong> (${skippedCount} already optimized).</p>` : `<p>${skippedCount} photo(s) were already optimized.</p>`}
+            ${corsBlockedCount > 0 ? `<p class="text-amber-800">${corsBlockedCount} older cloud image(s) skipped due to browser CORS — re-uploading them directly will convert them to WebP.</p>` : ''}
           `;
         }
         renderCurrentView();
-        showToast(optimizedCount > 0 ? `Optimized ${optimizedCount} photo(s) — ${pctSaved}% smaller!` : 'All photos are already optimized!');
+        showToast(`Optimized ${optimizedCount} photo(s) for fast loading!`);
       } finally {
         isOptimizingAllPhotos = false;
       }
@@ -2152,7 +2280,6 @@
       modal.classList.remove('hidden');
       modal.classList.add('flex');
 
-      // Await async confirmation handlers before closing so checkbox state & transactions complete cleanly
       const okBtn = document.getElementById('confirm-ok-btn');
       okBtn.disabled = false;
       okBtn.onclick = async () => {
@@ -2474,7 +2601,7 @@
     }
 
     // =========================================================================
-    // ONLINE ORDERS TAB
+    // ONLINE ORDERS TAB (INCLUDES PRIVATE COURIER SHIPPING FROM BALLARI)
     // =========================================================================
     function setOnlineOrdersSearch(val) { onlineOrdersSearch = val; renderCurrentView(); }
     function setOnlineOrdersStatusFilter(val) { onlineOrdersStatusFilter = val; renderCurrentView(); }
@@ -2520,6 +2647,28 @@
           };
         });
 
+        const shipAmt = Math.max(0, Number(ord.shippingCharge) || 0);
+        if (shipAmt > 0) {
+          billItems.push({
+            itemId: '',
+            hsnCode: '9968',
+            name: 'Private Courier Shipping (From Ballari)',
+            category: 'Courier & Shipping',
+            size: '',
+            color: '',
+            variant: ord.shippingZoneLabel || 'Private Courier',
+            qty: 1,
+            baseUnitSell: shipAmt,
+            unitDiscount: 0,
+            unitSellPrice: shipAmt,
+            unitCostPrice: 0,
+            gstRate: 0,
+            lineTaxable: shipAmt,
+            lineGst: 0,
+            lineTotal: shipAmt,
+          });
+        }
+
         const bill = {
           id: generateId('bill'),
           invoiceNumber: invNum,
@@ -2535,8 +2684,9 @@
           discountType: 'flat',
           discountValue: 0,
           discount: 0,
+          shippingCharge: shipAmt,
           items: billItems,
-          subtotalExclGst: Number(ord.subtotalExclGst) || 0,
+          subtotalExclGst: Math.round(((Number(ord.subtotalExclGst) || 0) + shipAmt) * 100) / 100,
           totalGst: Number(ord.totalGst) || 0,
           grandTotal: Number(ord.grandTotal) || 0,
           internalTotalCost: Math.round(internalTotalCost * 100) / 100,
@@ -2583,13 +2733,18 @@
         .map(it => `• ${it.name}${it.variant ? ' (' + it.variant + ')' : ''} × ${it.qty}`)
         .join('\n');
 
+      const shipLine = Number(ord.shippingCharge) > 0
+        ? `🚚 *Courier Shipping:* ${formatINR(ord.shippingCharge)} (${ord.shippingZoneLabel || 'Private Courier from Ballari'})\n`
+        : `🚚 *Courier Shipping:* FREE\n`;
+
       const msg =
         `Namaste ${ord.customerName || 'Valued Customer'}! 🙏✨\n\n` +
         `Your payment (UTR: *${ord.utrNumber}*) for *${s.storeName}* Online Order *#${ord.orderNumber}* (${formatINR(ord.grandTotal)}) has been verified!\n\n` +
         (ord.generatedInvoiceNumber ? `🧾 *Tax Invoice #:* ${ord.generatedInvoiceNumber} (PDF attached)\n` : '') +
-        `📦 *Items:*\n${itemsSummary}\n\n` +
-        `📍 *Shipping Address:* ${ord.customerAddress}\n` +
-        `🚚 Your parcel is being dispatched shortly. We will share your courier tracking link here.\n\n` +
+        `📦 *Items:*\n${itemsSummary}\n` +
+        shipLine +
+        `\n📍 *Shipping Address:* ${ord.customerAddress}\n` +
+        `Your parcel is being dispatched from Ballari shortly. We will share your courier tracking link here.\n\n` +
         `Thank you for shopping with *${s.storeName}*! 🌸`;
 
       const encoded = encodeURIComponent(msg);
@@ -2696,6 +2851,7 @@
                   const isPending = ord.status === 'Pending Payment Verification';
                   const isDispatched = ord.status === 'Dispatched';
                   const isVerifying = verifyingOrderIds.has(ord.id);
+                  const shipCharge = Math.max(0, Number(ord.shippingCharge) || 0);
                   const badgeClass = isPending
                     ? 'bg-amber-100 text-amber-900 border-amber-200'
                     : (isDispatched ? 'bg-emerald-100 text-emerald-900 border-emerald-200' : 'bg-blue-100 text-blue-900 border-blue-200');
@@ -2714,8 +2870,11 @@
                           </p>
                         </div>
                         <div class="text-left sm:text-right">
-                          <p class="text-xs text-muted">Order Amount (Incl. GST)</p>
+                          <p class="text-xs text-muted">Order Amount (Incl. GST${shipCharge > 0 ? ' + Shipping' : ''})</p>
                           <p class="font-serif text-xl font-bold text-burgundy">${formatINR(ord.grandTotal)}</p>
+                          <p class="text-[11px] ${shipCharge > 0 ? 'text-charcoal font-semibold' : 'text-emerald-700 font-semibold'}">
+                            ${shipCharge > 0 ? `Courier: ${formatINR(shipCharge)} (${escapeHtml(ord.shippingZoneLabel || 'Private Courier')})` : 'FREE Shipping (Order ≥ ₹3,999)'}
+                          </p>
                         </div>
                       </div>
 
@@ -2752,6 +2911,14 @@
                                 <td class="px-3.5 py-2 text-right font-bold text-charcoal">${formatINR(it.lineTotal)}</td>
                               </tr>
                             `).join('')}
+                            ${shipCharge > 0 ? `
+                              <tr class="bg-alabaster/60">
+                                <td class="px-3.5 py-2 font-semibold text-burgundy">Private Courier Shipping (From Ballari)</td>
+                                <td class="px-3.5 py-2 text-muted">${escapeHtml(ord.shippingZoneLabel || 'Private Courier')}</td>
+                                <td class="px-3.5 py-2 text-center font-bold">1</td>
+                                <td class="px-3.5 py-2 text-right font-bold text-burgundy">${formatINR(shipCharge)}</td>
+                              </tr>
+                            ` : ''}
                           </tbody>
                         </table>
                       </div>
@@ -3004,7 +3171,6 @@
         internalTotalCost: summary.internalTotalCost,
       };
 
-      // Transaction-safe stock deduction prevents multi-device overwrites
       for (const l of summary.lines) {
         const invItem = state.inventory.find(i => i.id === l.item.id);
         if (invItem) {
@@ -3038,6 +3204,7 @@
 
       await pushBillToCloud(bill);
       await pushSettingsToCloud();
+      schedulePublicCatalogPublish(250);
 
       renderCurrentView();
       openInvoiceModal(bill.id);
@@ -3276,8 +3443,8 @@
         </div>
       `;
     }
-    // =========================================================================
-    // INVENTORY & PRICING VIEW (1600px HD PHOTO + 320px INSTANT THUMBNAILS)
+// =========================================================================
+    // INVENTORY & PRICING VIEW (1600px HD PHOTO + 600px SHARP THUMBNAILS)
     // =========================================================================
     function setInvSearch(val) { invSearch = val; renderCurrentView(); }
     function setInvCategory(cat) { invCategory = cat; renderCurrentView(); }
@@ -3308,6 +3475,7 @@
             }
           });
           saveLocalCache();
+          schedulePublicCatalogPublish();
         } catch (err) {
           await pushInventoryItemToCloud(item);
         }
@@ -3331,6 +3499,7 @@
       const sc = sourceItem ? getItemSizeAndColor(sourceItem) : { size: '', color: '' };
       pendingItemImage = sourceItem && sourceItem.imageUrl ? sourceItem.imageUrl : null;
       pendingItemThumb = sourceItem && sourceItem.thumbUrl ? sourceItem.thumbUrl : null;
+      pendingItemThumbVersion = sourceItem && sourceItem.thumbVersion ? Number(sourceItem.thumbVersion) : 0;
 
       const modalTitle = isEdit
         ? 'Edit Inventory Item'
@@ -3350,8 +3519,8 @@
                 ${renderItemImagePreviewHtml(pendingItemThumb || pendingItemImage)}
               </div>
               <div class="min-w-0">
-                <p class="text-xs font-semibold text-charcoal">1600px HD WebP Photo + Instant Thumbnail</p>
-                <p class="text-[11px] text-muted leading-snug mt-0.5">Auto-optimized for fast storefront loading while preserving crisp fabric embroidery zoom.</p>
+                <p class="text-xs font-semibold text-charcoal">1600px HD WebP Photo + 600px Sharp Thumbnail</p>
+                <p class="text-[11px] text-muted leading-snug mt-0.5">Multi-step sharpened for crisp Retina cards &amp; fast storefront loading.</p>
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -3449,12 +3618,13 @@
     async function handleItemImageUpload(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
-      showToast('Optimizing to 1600px HD WebP & thumbnail...');
+      showToast('Optimizing to 1600px HD WebP & 600px sharp thumbnail...');
       try {
         const nameHint = (document.getElementById('item-name')?.value || file.name || 'product').trim();
         const res = await processProductImageUpload(file, nameHint);
         pendingItemImage = res.url;
         pendingItemThumb = res.thumbUrl;
+        pendingItemThumbVersion = res.thumbVersion || WEBP_THUMB_VERSION;
         const previewEl = document.getElementById('item-image-preview');
         const clearBtn = document.getElementById('item-image-clear-btn');
         if (previewEl) previewEl.innerHTML = renderItemImagePreviewHtml(pendingItemThumb || pendingItemImage);
@@ -3471,6 +3641,7 @@
     function clearItemImage() {
       pendingItemImage = null;
       pendingItemThumb = null;
+      pendingItemThumbVersion = 0;
       const previewEl = document.getElementById('item-image-preview');
       const clearBtn = document.getElementById('item-image-clear-btn');
       if (previewEl) previewEl.innerHTML = renderItemImagePreviewHtml(null);
@@ -3487,6 +3658,7 @@
         const res = await processProductImageUpload(file, item.name || item.id);
         item.imageUrl = res.url;
         item.thumbUrl = res.thumbUrl;
+        item.thumbVersion = res.thumbVersion || WEBP_THUMB_VERSION;
         await pushInventoryItemToCloud(item);
         renderCurrentView();
         previewProductImage(itemId);
@@ -3589,6 +3761,7 @@
         gstRate: Number(document.getElementById('item-gst').value) || 0,
         imageUrl: pendingItemImage || '',
         thumbUrl: pendingItemThumb || '',
+        thumbVersion: pendingItemThumb ? (pendingItemThumbVersion || existing?.thumbVersion || WEBP_THUMB_VERSION) : 0,
       };
 
       if (existingId) {
@@ -3644,7 +3817,11 @@
 
       const hasActiveFilters = invSearch || invCategory !== 'All' || invSizeFilter !== 'All' || invColorFilter !== 'All';
       const unoptimizedPhotoCount = state.inventory.filter(i =>
-        i.imageUrl && !(i.thumbUrl && ((i.imageUrl.startsWith('http') && i.imageUrl.includes('.webp')) || i.imageUrl.startsWith('data:image/webp')))
+        i.imageUrl && !(
+          i.thumbUrl &&
+          Number(i.thumbVersion) >= WEBP_THUMB_VERSION &&
+          ((i.imageUrl.startsWith('http') && i.imageUrl.includes('.webp')) || i.imageUrl.startsWith('data:image/webp'))
+        )
       ).length;
 
       return `
@@ -3652,7 +3829,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-serif text-2xl font-bold text-charcoal">Inventory &amp; Internal Pricing</h2>
-              <p class="text-xs text-muted mt-0.5">Grid uses instant 320px thumbnails; click any photo to open <strong>1600px HD embroidery zoom</strong>.</p>
+              <p class="text-xs text-muted mt-0.5">Grid uses crisp 600px Retina thumbnails; click any photo to open <strong>1600px HD embroidery zoom</strong>.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
               <button
@@ -3910,6 +4087,7 @@
             state.settings.nextInvoiceNumber = computeNextInvoiceNumberFromBills();
           }
           await pushSettingsToCloud();
+          if (restoredUnits > 0) schedulePublicCatalogPublish(250);
 
           renderCurrentView();
           showToast(
@@ -4349,7 +4527,6 @@
         const qty = Math.max(1, Number(it.qty) || 1);
         if (resolvedId) origQtyByInvId[resolvedId] = (origQtyByInvId[resolvedId] || 0) + qty;
 
-        // Avoid double-discounting bills where bill discount was already applied pre-GST
         const preBillUnitSell = (bill.discountAppliedPreGst && Number(bill.discount) > 0 && it.baseUnitSell !== undefined)
           ? Math.max(0, (Number(it.baseUnitSell) || 0) - (Number(it.unitDiscount) || 0))
           : Math.max(0, Number(it.unitSellPrice) || 0);
@@ -4906,6 +5083,7 @@
           ...Object.keys(newQtyByInvId),
         ]);
 
+        let stockChanged = false;
         for (const invId of allInvIds) {
           const oldQty = editBillDraft.origQtyByInvId[invId] || 0;
           const newQty = newQtyByInvId[invId] || 0;
@@ -4915,6 +5093,7 @@
           const invItem = state.inventory.find(i => i.id === invId);
           if (!invItem) continue;
 
+          stockChanged = true;
           invItem.stock = Math.max(0, (Number(invItem.stock) || 0) - delta);
           if (db && currentUser) {
             try {
@@ -4987,6 +5166,7 @@
         // Recalculate Next Bill # based on highest bill number
         state.settings.nextInvoiceNumber = computeNextInvoiceNumberFromBills();
         await pushSettingsToCloud();
+        if (stockChanged) schedulePublicCatalogPublish(250);
 
         const savedId = updatedBill.id;
         editBillDraft = null;
@@ -5585,34 +5765,18 @@
           <!-- Performance & Photo Optimization Card -->
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <span class="text-[10px] font-bold uppercase tracking-wider text-gold">Speed Boost for Admin &amp; Storefront</span>
-              <h3 class="font-serif text-lg font-bold text-charcoal">1-Click Photo Optimizer (1600px HD WebP + Thumbnails)</h3>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-gold">Speed Boost for First-Time &amp; Returning Visitors</span>
+              <h3 class="font-serif text-lg font-bold text-charcoal">1-Click Photo Optimizer &amp; Fast Storefront Snapshot</h3>
               <p class="text-xs text-muted mt-1 leading-relaxed">
-                Shrinks heavy existing camera photos by 80–95% without losing embroidery zoom clarity, and generates instant 320px grid thumbnails for your Admin Portal &amp; Storefront.
+                Shrinks heavy camera photos into crisp <strong>1600px HD WebP</strong> + sharp <strong>600px Retina thumbnails</strong>, and publishes a single lightweight catalog snapshot so first-time storefront visitors load in milliseconds.
               </p>
             </div>
-            <button type="button" onclick="optimizeAllExistingPhotos()" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm shrink-0">
-              ⚡ Optimize All Photos Now
-            </button>
-          </div>
-
-          <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="font-serif text-lg font-bold text-charcoal">Multi-Device Live Sync</h3>
-              <div class="flex items-center gap-2">
-                <span class="px-3 py-1 rounded-full text-xs font-semibold ${cloudConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">
-                  ${cloudConnected ? 'Connected • Real-Time Sync Active' : 'Offline Cache Mode'}
-                </span>
-                <button type="button" onclick="refreshCloudSyncNow()" class="px-3 py-1 rounded-full border border-sand bg-alabaster text-xs font-semibold text-burgundy hover:bg-blush transition">
-                  Refresh Sync
-                </button>
-              </div>
-            </div>
-            <p class="text-xs text-muted">Enter the exact same <strong>Store Sync Code</strong> on your laptop, mobile, and customer storefront so stock, lookbook banners, online orders, and bills update automatically.</p>
-            <div class="flex flex-col sm:flex-row gap-2.5">
-              <input id="settings-sync-code" type="text" value="${escapeHtml(storeSyncCode)}" class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm font-bold uppercase focus:outline-none focus:border-burgundy" />
-              <button type="button" onclick="changeStoreSyncCode()" class="px-5 py-2.5 rounded-xl bg-charcoal text-white text-xs sm:text-sm font-semibold hover:bg-black transition">
-                Connect
+            <div class="flex flex-wrap gap-2 shrink-0">
+              <button type="button" onclick="publishPublicCatalogSnapshot(true)" class="px-4 py-2.5 rounded-xl border border-sand bg-alabaster text-charcoal text-xs font-semibold hover:bg-blush hover:text-burgundy transition shadow-sm">
+                🚀 Sync Fast Snapshot
+              </button>
+              <button type="button" onclick="optimizeAllExistingPhotos()" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition shadow-sm">
+                ⚡ Optimize All Photos
               </button>
             </div>
           </div>
@@ -6146,6 +6310,7 @@
       closeModal,
       closeConfirmModal,
       optimizeAllExistingPhotos,
+      publishPublicCatalogSnapshot,
       togglePreviewZoom,
       handleLogoUpload,
       clearCustomLogo,
