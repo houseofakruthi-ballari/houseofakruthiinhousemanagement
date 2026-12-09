@@ -5,18 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>House of Akruthi — Official Online Store | Kurtas, Kurta Sets &amp; Ethnic Wear</title>
 
+  <!-- Apply saved Dark Mode before first paint to prevent white flash -->
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('hoa_storefront_dark_mode_v1') === '1') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
   <!-- Brand Favicon -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='60' fill='%23F29595'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%23FCE27C' stroke-width='1.8'/%3E%3Ctext x='60' y='76' text-anchor='middle' font-family='Georgia,serif' font-size='48' font-weight='500' fill='%23FCE27C'%3EA%3C/text%3E%3C/svg%3E" />
 
-  <!-- Google Fonts: Cinzel, Playfair Display & Inter -->
+  <!-- Preconnect for faster Fonts & Firebase Storage Images -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           colors: {
@@ -46,12 +59,217 @@
       font-family: 'Inter', system-ui, sans-serif;
       background-color: #FFFFFF;
       color: #2A2422;
+      transition: background-color 0.22s ease, color 0.22s ease;
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* =====================================================================
+       GLOSSY GLAZING LOADING ANIMATIONS (PORCELAIN & ROSE-GOLD SHEEN)
+       ===================================================================== */
+    @keyframes sfGlazeSweep {
+      0% { transform: translateX(-130%) skewX(-20deg); }
+      100% { transform: translateX(230%) skewX(-20deg); }
+    }
+    @keyframes sfTopBarGlide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(320%); }
+    }
+
+    /* Slim Rose-Gold Glaze Progress Bar at Top */
+    .sf-glaze-topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      z-index: 9999;
+      overflow: hidden;
+      background: rgba(107, 29, 53, 0.14);
+      pointer-events: none;
+    }
+    .sf-glaze-topbar::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 36%;
+      background: linear-gradient(90deg, transparent, #B08A48, #6B1D35, #FCE27C, transparent);
+      animation: sfTopBarGlide 1.15s ease-in-out infinite;
+    }
+
+    /* Glossy Glaze Skeleton Block */
+    .sf-glaze {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #F6E4EA 0%, #FFF5F7 50%, #F1D7E0 100%);
+      border-radius: 0.85rem;
+    }
+    .sf-glaze::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.84) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      animation: sfGlazeSweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      pointer-events: none;
+    }
+
+    /* Glossy Surface Overlay for Loading Cards */
+    .sf-glaze-card {
+      position: relative;
+      overflow: hidden;
+    }
+    .sf-glaze-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 48%;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.58) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      animation: sfGlazeSweep 1.7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* Per-Image Glossy Glaze while individual product photos decode */
+    .sf-img-glaze {
+      position: relative;
+      overflow: hidden;
+    }
+    .sf-img-glaze::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.72) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      animation: sfGlazeSweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      pointer-events: none;
+      z-index: 1;
+      transition: opacity 0.25s ease;
+    }
+    .sf-img-glaze.sf-loaded::after {
+      opacity: 0;
+      animation: none;
+    }
+
+    /* =====================================================================
+       DARK MODE THEME OVERRIDES (MATCHING ADMIN PORTAL LUXURY PALETTE)
+       ===================================================================== */
+    html.dark body {
+      background-color: #120E10 !important;
+      color: #F5ECEF !important;
+    }
+    html.dark .sf-glaze {
+      background: linear-gradient(135deg, #241A20 0%, #2F222A 50%, #22181E 100%);
+    }
+    html.dark .sf-glaze::after,
+    html.dark .sf-img-glaze::after {
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(242, 149, 168, 0.24) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+    }
+    html.dark .sf-glaze-card::before {
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(252, 226, 124, 0.10) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+    }
+    html.dark .bg-white,
+    html.dark .bg-white\/95,
+    html.dark .bg-white\/90 {
+      background-color: #1C1519 !important;
+    }
+    html.dark .bg-alabaster,
+    html.dark .bg-alabaster\/70,
+    html.dark .bg-alabaster\/60,
+    html.dark .bg-alabaster\/40 {
+      background-color: #151013 !important;
+    }
+    html.dark .from-alabaster {
+      --tw-gradient-from: #181115 !important;
+      --tw-gradient-to: rgb(24 17 21 / 0) !important;
+      --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+    }
+    html.dark .to-white {
+      --tw-gradient-to: #120E10 !important;
+    }
+    html.dark .bg-blush,
+    html.dark .from-blush {
+      background-color: #2D1E26 !important;
+    }
+    html.dark .border-sand,
+    html.dark .border-sand\/80,
+    html.dark .border-sand\/60,
+    html.dark .divide-sand > :not([hidden]) ~ :not([hidden]) {
+      border-color: #3E2D36 !important;
+    }
+    html.dark .text-charcoal { color: #F5ECEF !important; }
+    html.dark .text-muted { color: #B8A6AE !important; }
+    html.dark .text-burgundy { color: #F295A8 !important; }
+    html.dark .border-burgundy { border-color: #D46A84 !important; }
+    html.dark .bg-burgundy { background-color: #8B2645 !important; }
+    html.dark .bg-burgundy:hover,
+    html.dark .hover\:bg-burgundy-dark:hover { background-color: #A42E52 !important; }
+    html.dark .hover\:bg-alabaster:hover { background-color: #261C22 !important; }
+    html.dark .hover\:bg-blush:hover { background-color: #36242E !important; }
+    html.dark .bg-emerald-50 {
+      background-color: #132A22 !important;
+      border-color: #1E4D3B !important;
+    }
+    html.dark .bg-emerald-100 {
+      background-color: #16382B !important;
+    }
+    html.dark .text-emerald-700,
+    html.dark .text-emerald-800 { color: #34D399 !important; }
+    html.dark .bg-amber-100 {
+      background-color: #3A2C14 !important;
+      color: #FDE68A !important;
+    }
+    html.dark .bg-gray-50 {
+      background-color: #231A1F !important;
+      border-color: #3E2D36 !important;
+      color: #7E6D75 !important;
+    }
+    html.dark input,
+    html.dark select,
+    html.dark textarea {
+      background-color: #241B20 !important;
+      color: #F5ECEF !important;
+      border-color: #4A3842 !important;
+    }
+    html.dark input::placeholder,
+    html.dark textarea::placeholder { color: #8F7C85 !important; }
+
+    /* Keep UPI QR container pure white in Dark Mode for 100% reliable scanning */
+    html.dark .sf-qr-safe-white {
+      background-color: #FFFFFF !important;
+      border-color: #F2D8DF !important;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-white text-charcoal antialiased">
+
+  <!-- Slim Top Glazing Progress Bar while Live Inventory Loads -->
+  <div id="sf-glaze-topbar" class="sf-glaze-topbar hidden"></div>
 
   <!-- Top Announcement Ticker -->
   <div class="bg-burgundy text-white text-[11px] sm:text-xs py-2 px-4 text-center font-medium tracking-wide">
@@ -61,11 +279,11 @@
   <!-- Sticky Retail Navbar -->
   <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-sand shadow-sm">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="h-16 sm:h-20 flex items-center justify-between gap-4">
-        <a href="#top" onclick="resetStoreFilters(); return false;" class="flex items-center gap-3 shrink-0 group">
+      <div class="h-16 sm:h-20 flex items-center justify-between gap-3 sm:gap-4">
+        <a href="#top" onclick="resetStoreFilters(); return false;" class="flex items-center gap-2.5 sm:gap-3 shrink-0 group">
           <div id="store-logo-slot" class="w-10 h-10 sm:w-12 sm:h-12 shrink-0"></div>
           <div>
-            <h1 id="store-title-el" class="font-logo text-lg sm:text-2xl font-bold tracking-wider text-burgundy leading-none">HOUSE OF AKRUTHI</h1>
+            <h1 id="store-title-el" class="font-logo text-base sm:text-2xl font-bold tracking-wider text-burgundy leading-none">HOUSE OF AKRUTHI</h1>
             <p id="store-tagline-el" class="text-[10px] sm:text-[11px] italic text-gold mt-0.5">Designed for the Divine in You</p>
           </div>
         </a>
@@ -86,13 +304,13 @@
           </div>
         </div>
 
-        <!-- Wishlist & Shopping Cart Actions -->
-        <div class="flex items-center gap-2 sm:gap-4 shrink-0">
+        <!-- Wishlist, Cart & Top-Right Dark Mode Toggle -->
+        <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
           <button
             type="button"
             onclick="toggleWishlistFilter()"
             id="wishlist-nav-btn"
-            class="relative p-2.5 rounded-full hover:bg-alabaster text-charcoal transition"
+            class="relative p-2 sm:p-2.5 rounded-full hover:bg-alabaster text-charcoal transition"
             title="Saved Wishlist"
             aria-label="Wishlist"
           >
@@ -105,13 +323,25 @@
           <button
             type="button"
             onclick="openFullCartPage(true)"
-            class="relative flex items-center gap-2 px-3.5 py-2 rounded-full bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm"
+            class="relative flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-full bg-burgundy text-white text-xs sm:text-sm font-semibold hover:bg-burgundy-dark transition shadow-sm"
           >
             <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
             </svg>
             <span class="hidden sm:inline">Cart</span>
             <span id="bag-count-badge" class="px-1.5 py-0.5 rounded-full bg-white text-burgundy text-[11px] font-bold">0</span>
+          </button>
+
+          <!-- Top-Right Dark Mode Toggle (Matches Admin Portal) -->
+          <button
+            type="button"
+            onclick="toggleDarkMode()"
+            class="sf-theme-toggle-btn inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-full border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-blush transition shadow-xs"
+            title="Switch Light / Dark Mode"
+            aria-label="Toggle Dark Mode"
+          >
+            <span class="sf-theme-icon flex items-center justify-center"></span>
+            <span class="sf-theme-label hidden lg:inline">Dark</span>
           </button>
         </div>
       </div>
@@ -160,8 +390,12 @@
     <!-- Catalog Section -->
     <section id="catalog-section" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-sand">
-        <div>
+        <div class="flex flex-wrap items-center gap-3">
           <h3 id="catalog-heading" class="font-serif text-2xl font-bold text-charcoal">All Collections <span id="catalog-count-label" class="text-sm font-sans font-normal text-muted"></span></h3>
+          <span id="live-sync-pill" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blush border border-sand text-[11px] font-semibold text-burgundy">
+            <span class="w-2 h-2 rounded-full bg-gold animate-pulse"></span>
+            <span>Curating live collection...</span>
+          </span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
@@ -272,11 +506,11 @@
     </div>
   </div>
 
-  <!-- Full-Screen Image Lightbox Overlay -->
-  <div id="image-lightbox-modal" onclick="closeImageLightbox()" class="fixed inset-0 z-[70] hidden items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-xs cursor-zoom-out">
+  <!-- Full-Screen 1600px HD Image Lightbox Overlay -->
+  <div id="image-lightbox-modal" onclick="closeImageLightbox()" class="fixed inset-0 z-[70] hidden items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-xs cursor-pointer">
     <button type="button" onclick="closeImageLightbox()" aria-label="Close full-screen image" class="fixed top-4 right-4 z-10 w-10 h-10 rounded-full bg-white/95 text-charcoal font-bold text-lg shadow-lg hover:bg-blush transition flex items-center justify-center">✕</button>
     <div onclick="event.stopPropagation()" class="relative max-w-[95vw] max-h-[92vh] flex flex-col items-center justify-center cursor-default">
-      <img id="image-lightbox-img" src="" alt="Full Screen Product View" class="max-w-[95vw] max-h-[85vh] w-auto h-auto object-contain rounded-2xl shadow-2xl bg-white p-1.5" />
+      <img id="image-lightbox-img" src="" alt="Full Screen HD Product View" class="max-w-[95vw] max-h-[85vh] w-auto h-auto object-contain rounded-2xl shadow-2xl bg-white p-1.5" />
       <p id="image-lightbox-caption" class="mt-3 px-4 py-1.5 rounded-full bg-white/15 text-white text-xs font-medium tracking-wide text-center"></p>
     </div>
   </div>
@@ -290,7 +524,18 @@
         </button>
         <h2 class="font-serif text-lg sm:text-xl font-bold text-burgundy">House of Akruthi • Shopping Cart</h2>
       </div>
-      <span id="amazon-cart-top-count" class="text-xs font-semibold text-muted">0 items</span>
+      <div class="flex items-center gap-3">
+        <span id="amazon-cart-top-count" class="text-xs font-semibold text-muted">0 items</span>
+        <button
+          type="button"
+          onclick="toggleDarkMode()"
+          class="sf-theme-toggle-btn inline-flex items-center gap-1.5 p-2 rounded-full border border-sand bg-alabaster text-xs font-semibold text-charcoal hover:bg-blush transition"
+          title="Switch Light / Dark Mode"
+          aria-label="Toggle Dark Mode"
+        >
+          <span class="sf-theme-icon flex items-center justify-center"></span>
+        </button>
+      </div>
     </div>
     <div id="full-cart-content" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6"></div>
   </div>
@@ -314,12 +559,24 @@
 
   <!-- Toast Notification Container -->
   <div id="store-toast" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
-
+  <!-- END OF PART 1 OF 2 — PASTE PART 2 DIRECTLY BELOW THIS LINE -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, onSnapshot, collection, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      getFirestore,
+      initializeFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+      doc,
+      onSnapshot,
+      collection,
+      runTransaction,
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
+    // =========================================================================
+    // FIREBASE LIVE CONFIGURATION (SYNCED WITH ADMIN PORTAL)
+    // =========================================================================
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyAzRwWxEKzaxNlOalWpJZphEwnK7JJjE8Q",
       authDomain: "houseofakruthiballari.firebaseapp.com",
@@ -332,44 +589,26 @@
     const OFFICIAL_UPI_ID = "8050320693@hdfc";
     const OFFICIAL_UPI_PAYEE = "HOUSE OF AKRUTHI";
     const FREE_SHIPPING_THRESHOLD = 3999;
+    const DARK_MODE_KEY = "hoa_storefront_dark_mode_v1";
+    const FAST_CATALOG_CACHE_KEY = "hoa_storefront_fast_catalog_v1";
 
     const DEFAULT_STYLE_LOOKBOOKS = [
-      {
-        category: "Kurta Sets",
-        title: "Kurta Sets",
-        tag: "Complete Ensembles",
-        imageUrl: "Kurta Sets.jpg",
-      },
-      {
-        category: "Traditional Wear",
-        title: "Traditional Wear",
-        tag: "Occasion Edit",
-        imageUrl: "Traditional Wear.png",
-      },
-      {
-        category: "Hair Clutches",
-        title: "Hair Clutches",
-        tag: "Styling Essentials",
-        imageUrl: "Hair Clutches.jpg",
-      },
-      {
-        category: "Bracelet & Minimal Chain",
-        title: "Bracelet & Minimal Chain",
-        tag: "Minimal Gold Tone",
-        imageUrl: "Bracelet & Minimal Chain.jpg",
-      },
-      {
-        category: "Kurtas",
-        title: "Kurtas",
-        tag: "Everyday & Festive",
-        imageUrl: "Kurtas.png",
-      },
+      { category: "Kurta Sets", title: "Kurta Sets", tag: "Complete Ensembles", imageUrl: "Kurta Sets.jpg" },
+      { category: "Traditional Wear", title: "Traditional Wear", tag: "Occasion Edit", imageUrl: "Traditional Wear.png" },
+      { category: "Hair Clutches", title: "Hair Clutches", tag: "Styling Essentials", imageUrl: "Hair Clutches.jpg" },
+      { category: "Bracelet & Minimal Chain", title: "Bracelet & Minimal Chain", tag: "Minimal Gold Tone", imageUrl: "Bracelet & Minimal Chain.jpg" },
+      { category: "Kurtas", title: "Kurtas", tag: "Everyday & Festive", imageUrl: "Kurtas.png" },
     ];
 
     let styleLookbooks = DEFAULT_STYLE_LOOKBOOKS.map(s => ({ ...s }));
 
     const STORE_SYNC_CODE = (safeStorageGet("house_of_akruthi_sync_code_v1") || "HOA-BALLARI-01").trim().toUpperCase();
-    const CACHE_KEYS = ["house_of_akruthi_cloud_cache_v3", "house_of_akruthi_cloud_cache_v2", "house_of_akruthi_cloud_cache_v1"];
+    const CACHE_KEYS = [
+      FAST_CATALOG_CACHE_KEY,
+      "house_of_akruthi_cloud_cache_v3",
+      "house_of_akruthi_cloud_cache_v2",
+      "house_of_akruthi_cloud_cache_v1",
+    ];
     const CATEGORIES = ["Kurtas", "Kurta Sets", "Traditional Wear", "Hair Clutches", "Bracelet & Minimal Chain"];
     const ALLOWED_FILTER_SIZES = ["S", "M", "L", "XL", "XXL", "XXXL"];
     const SIZE_TOKEN_SET = new Set(["XS", "S", "M", "L", "XL", "XXL", "XXXL", "3XL", "FREE SIZE", "STANDARD"]);
@@ -385,6 +624,12 @@
     let auth = null;
     let currentUser = null;
     let lookbookSlideIndex = 0;
+
+    // Glazing loader & performance state
+    let isStoreLoading = true;
+    let loadingTimeoutId = null;
+    let renderRafId = null;
+    const preloadedHdUrls = new Set();
 
     let storeInfo = {
       storeName: "House of Akruthi",
@@ -429,6 +674,89 @@
       utrNumber: "",
     };
 
+    // =========================================================================
+    // DARK MODE TOGGLE & GLOSSY GLAZING LOADER HELPERS
+    // =========================================================================
+    function isDarkMode() {
+      return document.documentElement.classList.contains("dark");
+    }
+
+    function updateDarkModeButtons() {
+      const dark = isDarkMode();
+      const sunSvg = '<svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>';
+      const moonSvg = '<svg class="w-4 h-4 text-burgundy" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>';
+      document.querySelectorAll(".sf-theme-icon").forEach(el => {
+        el.innerHTML = dark ? sunSvg : moonSvg;
+      });
+      document.querySelectorAll(".sf-theme-label").forEach(el => {
+        el.textContent = dark ? "Light" : "Dark";
+      });
+    }
+
+    function toggleDarkMode() {
+      const nextDark = !isDarkMode();
+      document.documentElement.classList.toggle("dark", nextDark);
+      safeStorageSet(DARK_MODE_KEY, nextDark ? "1" : "0");
+      updateDarkModeButtons();
+    }
+
+    function updateGlazeLoadingIndicators() {
+      const bar = document.getElementById("sf-glaze-topbar");
+      const pill = document.getElementById("live-sync-pill");
+      if (bar) bar.classList.toggle("hidden", !isStoreLoading);
+      if (pill) pill.classList.toggle("hidden", !isStoreLoading);
+    }
+
+    function scheduleStorefrontRender() {
+      if (renderRafId) return;
+      renderRafId = requestAnimationFrame(() => {
+        renderRafId = null;
+        renderStorefront();
+      });
+    }
+
+    // Removes the glossy sheen smoothly as soon as each image finishes decoding
+    function markImageLoaded(imgEl) {
+      if (!imgEl) return;
+      imgEl.classList.remove("opacity-0");
+      imgEl.classList.add("opacity-100");
+      const wrap = imgEl.closest(".sf-img-glaze");
+      if (wrap) wrap.classList.add("sf-loaded");
+    }
+
+    // Quietly warms the 1600px HD photo in browser cache when user points at a card
+    function preloadHdImage(encodedUrl) {
+      if (!encodedUrl) return;
+      const url = decodeURIComponent(encodedUrl);
+      if (!url || preloadedHdUrls.has(url) || url.startsWith("data:")) return;
+      preloadedHdUrls.add(url);
+      const pre = new Image();
+      pre.decoding = "async";
+      pre.src = url;
+    }
+
+    function renderGlazeProductSkeletons(count = 6) {
+      return Array.from({ length: count }).map(() => `
+        <div class="sf-glaze-card bg-white rounded-2xl border border-sand/80 overflow-hidden shadow-xs p-3 sm:p-4 space-y-3">
+          <div class="sf-glaze w-full aspect-[3/4]"></div>
+          <div class="space-y-2 pt-1">
+            <div class="sf-glaze h-2.5 w-20"></div>
+            <div class="sf-glaze h-4 w-4/5"></div>
+            <div class="sf-glaze h-4 w-1/2"></div>
+            <div class="flex gap-1.5 pt-1">
+              <div class="sf-glaze h-5 w-7"></div>
+              <div class="sf-glaze h-5 w-7"></div>
+              <div class="sf-glaze h-5 w-7"></div>
+            </div>
+          </div>
+          <div class="sf-glaze h-9 w-full rounded-xl mt-2"></div>
+        </div>
+      `).join("");
+    }
+
+    // =========================================================================
+    // STORAGE & FORMAT HELPERS
+    // =========================================================================
     function safeStorageGet(key) {
       try { return localStorage.getItem(key); } catch (e) { return null; }
     }
@@ -524,41 +852,48 @@
 
     function buildMerchantUpiPayload(amount, orderRef) {
       const pa = (storeInfo.upiId || OFFICIAL_UPI_ID).trim();
-      const pn = encodeURIComponent(OFFICIAL_UPI_PAYEE);
+      const pn = encodeURIComponent(storeInfo.upiPayeeName || OFFICIAL_UPI_PAYEE);
       const mc = encodeURIComponent(storeInfo.merchantCategoryCode || "5691");
       const am = Number(amount || 0).toFixed(2);
       const tn = encodeURIComponent("House of Akruthi " + (orderRef || "Order"));
       const upiUrl = `upi://pay?pa=${encodeURIComponent(pa)}&pn=${pn}&mc=${mc}&mode=02&purpose=00&am=${am}&cu=INR&tn=${tn}`;
       const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=12&data=${encodeURIComponent(upiUrl)}`;
-      return { pa, payeeName: OFFICIAL_UPI_PAYEE, upiUrl, qrImageUrl };
+      return { pa, payeeName: storeInfo.upiPayeeName || OFFICIAL_UPI_PAYEE, upiUrl, qrImageUrl };
     }
 
+    // =========================================================================
+    // LOOKBOOK CAROUSEL (WITH GLOSSY GLAZE ON IMAGE DECODE)
+    // =========================================================================
     function renderLookbookCarousel() {
       const track = document.getElementById("lookbook-carousel");
       const dots = document.getElementById("lookbook-dots");
       if (!track) return;
 
-      track.innerHTML = styleLookbooks.map((slide) => {
+      track.innerHTML = styleLookbooks.map((slide, idx) => {
         const isActive = selectedCategory === slide.category;
         const imgSrc = slide.imageUrl && (slide.imageUrl.startsWith("http") || slide.imageUrl.startsWith("data:"))
           ? slide.imageUrl
           : encodeURI(slide.imageUrl || "");
+        const loadAttrs = idx < 2 ? 'loading="eager" fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
+
         return `
           <div
             onclick="selectCategory('${slide.category}'); scrollToCatalog();"
-            class="group relative shrink-0 w-[68%] sm:w-[44%] md:w-[31%] aspect-[3/4] rounded-3xl overflow-hidden border ${isActive ? 'border-burgundy ring-2 ring-burgundy/30' : 'border-sand'} bg-alabaster snap-start cursor-pointer shadow-sm hover:shadow-md transition"
+            class="sf-img-glaze group relative shrink-0 w-[68%] sm:w-[44%] md:w-[31%] aspect-[3/4] rounded-3xl overflow-hidden border ${isActive ? 'border-burgundy ring-2 ring-burgundy/30' : 'border-sand'} bg-alabaster snap-start cursor-pointer shadow-sm hover:shadow-md transition"
           >
             <img
               src="${imgSrc}"
+              ${loadAttrs}
               alt="${escapeHtml(slide.title)}"
-              class="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-              onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+              onload="markImageLoaded(this)"
+              class="w-full h-full object-cover opacity-0 group-hover:scale-105 transition-all duration-500"
+              onerror="markImageLoaded(this); this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
             />
             <div class="hidden w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-blush to-alabaster">
               <span class="font-logo text-2xl font-bold text-burgundy">${escapeHtml(slide.title)}</span>
               <span class="text-xs text-muted mt-1">${escapeHtml(slide.tag)}</span>
             </div>
-            <div class="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-charcoal/80 via-charcoal/35 to-transparent flex items-end justify-between gap-2 text-white">
+            <div class="absolute inset-x-0 bottom-0 z-10 p-4 bg-gradient-to-t from-charcoal/80 via-charcoal/35 to-transparent flex items-end justify-between gap-2 text-white">
               <div>
                 <p class="text-[10px] uppercase tracking-wider text-brandgold font-semibold">${escapeHtml(slide.tag)}</p>
                 <p class="font-serif text-lg font-bold leading-tight">${escapeHtml(slide.title)}</p>
@@ -596,6 +931,9 @@
       goToLookbookSlide(lookbookSlideIndex + dir);
     }
 
+    // =========================================================================
+    // INVENTORY SANITIZATION (SUPPORTS FAST 320px thumbUrl + 1600px HD imageUrl)
+    // =========================================================================
     function parseSizeAndColor(item) {
       let size = (item.size || "").trim();
       let color = (item.color || "").trim();
@@ -615,6 +953,9 @@
     }
 
     function getCustomerMrp(item) {
+      if (item.customerPrice !== undefined && item.sellingPrice === undefined) {
+        return Math.max(0, Number(item.customerPrice) || 0);
+      }
       const sellExcl = Math.max(0, Number(item.sellingPrice) || 0);
       const gstRate = Math.max(0, Number(item.gstRate) || 0);
       return Math.round((sellExcl * (1 + gstRate / 100)) * 100) / 100;
@@ -630,11 +971,12 @@
         hsnCode: raw.hsnCode || DEFAULT_CATEGORY_HSN[cat] || "6206",
         size: sc.size,
         color: sc.color,
-        unitSellExclGst: Math.max(0, Number(raw.sellingPrice) || 0),
+        unitSellExclGst: Math.max(0, Number(raw.sellingPrice ?? raw.unitSellExclGst) || 0),
         customerPrice: getCustomerMrp(raw),
         gstRate: Math.max(0, Number(raw.gstRate) || 0),
         stock: Math.max(0, Number(raw.stock) || 0),
         imageUrl: raw.imageUrl || "",
+        thumbUrl: raw.thumbUrl || "",
         createdAt: Number(raw.createdAt) || 0,
       };
     }
@@ -653,6 +995,7 @@
             maxPrice: item.customerPrice,
             gstRate: item.gstRate,
             imageUrl: item.imageUrl || "",
+            thumbUrl: item.thumbUrl || "",
             totalStock: 0,
             createdAt: item.createdAt,
             variants: [],
@@ -663,29 +1006,55 @@
         if (item.customerPrice < g.minPrice) g.minPrice = item.customerPrice;
         if (item.customerPrice > g.maxPrice) g.maxPrice = item.customerPrice;
         if (!g.imageUrl && item.imageUrl) g.imageUrl = item.imageUrl;
+        if (!g.thumbUrl && item.thumbUrl) g.thumbUrl = item.thumbUrl;
         if (item.createdAt > g.createdAt) g.createdAt = item.createdAt;
         g.variants.push(item);
       });
       groupedProducts = Array.from(map.values());
     }
 
-    // Fallback boutique catalog when offline or Firestore read rules are restricted
+    // Fallback boutique catalog only if offline / cloud fails with zero items
     const SAMPLE_BOUTIQUE_ITEMS = [
-      { id: "sample_1", name: "Rose Chanderi Embroidered Kurta", category: "Kurtas", sellingPrice: 1800, gstRate: 5, size: "M", color: "Blush Pink", stock: 6, imageUrl: "", createdAt: 1733500001000 },
-      { id: "sample_2", name: "Rose Chanderi Embroidered Kurta", category: "Kurtas", sellingPrice: 1800, gstRate: 5, size: "L", color: "Blush Pink", stock: 4, imageUrl: "", createdAt: 1733500001000 },
-      { id: "sample_3", name: "Burgundy Zari Anarkali Kurta Set", category: "Kurta Sets", sellingPrice: 3600, gstRate: 5, size: "M", color: "Burgundy", stock: 5, imageUrl: "", createdAt: 1733500002000 },
-      { id: "sample_4", name: "Burgundy Zari Anarkali Kurta Set", category: "Kurta Sets", sellingPrice: 3600, gstRate: 5, size: "XL", color: "Burgundy", stock: 3, imageUrl: "", createdAt: 1733500002000 },
-      { id: "sample_5", name: "Emerald Banarasi Festive Lehenga Set", category: "Traditional Wear", sellingPrice: 4800, gstRate: 5, size: "L", color: "Emerald Green", stock: 2, imageUrl: "", createdAt: 1733500003000 },
-      { id: "sample_6", name: "Pearl & Champagne Gold Floral Hair Clutch", category: "Hair Clutches", sellingPrice: 380, gstRate: 18, size: "FREE SIZE", color: "Champagne Gold", stock: 12, imageUrl: "", createdAt: 1733500004000 },
-      { id: "sample_7", name: "18K Anti-Tarnish Minimal Snake Chain & Bracelet", category: "Bracelet & Minimal Chain", sellingPrice: 650, gstRate: 3, size: "STANDARD", color: "Gold", stock: 9, imageUrl: "", createdAt: 1733500005000 },
+      { id: "sample_1", name: "Rose Chanderi Embroidered Kurta", category: "Kurtas", sellingPrice: 1800, gstRate: 5, size: "M", color: "Blush Pink", stock: 6, imageUrl: "", thumbUrl: "", createdAt: 1733500001000 },
+      { id: "sample_2", name: "Rose Chanderi Embroidered Kurta", category: "Kurtas", sellingPrice: 1800, gstRate: 5, size: "L", color: "Blush Pink", stock: 4, imageUrl: "", thumbUrl: "", createdAt: 1733500001000 },
+      { id: "sample_3", name: "Burgundy Zari Anarkali Kurta Set", category: "Kurta Sets", sellingPrice: 3600, gstRate: 5, size: "M", color: "Burgundy", stock: 5, imageUrl: "", thumbUrl: "", createdAt: 1733500002000 },
+      { id: "sample_4", name: "Burgundy Zari Anarkali Kurta Set", category: "Kurta Sets", sellingPrice: 3600, gstRate: 5, size: "XL", color: "Burgundy", stock: 3, imageUrl: "", thumbUrl: "", createdAt: 1733500002000 },
+      { id: "sample_5", name: "Emerald Banarasi Festive Lehenga Set", category: "Traditional Wear", sellingPrice: 4800, gstRate: 5, size: "L", color: "Emerald Green", stock: 2, imageUrl: "", thumbUrl: "", createdAt: 1733500003000 },
+      { id: "sample_6", name: "Pearl & Champagne Gold Floral Hair Clutch", category: "Hair Clutches", sellingPrice: 380, gstRate: 18, size: "FREE SIZE", color: "Champagne Gold", stock: 12, imageUrl: "", thumbUrl: "", createdAt: 1733500004000 },
+      { id: "sample_7", name: "18K Anti-Tarnish Minimal Snake Chain & Bracelet", category: "Bracelet & Minimal Chain", sellingPrice: 650, gstRate: 3, size: "STANDARD", color: "Gold", stock: 9, imageUrl: "", thumbUrl: "", createdAt: 1733500005000 },
     ];
 
-    function loadSampleFallbackIfEmpty() {
-      if (rawInventory.length === 0) {
+    function saveFastStorefrontCache() {
+      try {
+        // Keep lightweight URL-based thumbs & HD links in localStorage for instant repeat paint
+        const lightInv = rawInventory.map(it => ({
+          ...it,
+          imageUrl: (it.imageUrl && it.imageUrl.startsWith("data:") && it.imageUrl.length > 40000) ? "" : it.imageUrl,
+          thumbUrl: (it.thumbUrl && it.thumbUrl.startsWith("data:") && it.thumbUrl.length > 40000) ? "" : it.thumbUrl,
+        }));
+        const lightSettings = {
+          ...storeInfo,
+          customLogoUrl: (storeInfo.customLogoUrl && storeInfo.customLogoUrl.startsWith("data:") && storeInfo.customLogoUrl.length > 40000) ? "" : storeInfo.customLogoUrl,
+        };
+        safeStorageSet(FAST_CATALOG_CACHE_KEY, JSON.stringify({
+          syncCode: STORE_SYNC_CODE,
+          state: { inventory: lightInv, settings: lightSettings },
+        }));
+      } catch (e) {}
+    }
+
+    function finishInitialLoading(useSampleFallbackIfEmpty = false) {
+      if (loadingTimeoutId) {
+        clearTimeout(loadingTimeoutId);
+        loadingTimeoutId = null;
+      }
+      isStoreLoading = false;
+      if (useSampleFallbackIfEmpty && rawInventory.length === 0) {
         rawInventory = SAMPLE_BOUTIQUE_ITEMS.map(it => sanitizePublicInventoryItem(it.id, it));
         buildGroupedCatalog();
-        renderStorefront();
       }
+      updateGlazeLoadingIndicators();
+      scheduleStorefrontRender();
     }
 
     function loadCachedInventoryFallback() {
@@ -705,7 +1074,12 @@
         if (stateObj && Array.isArray(stateObj.inventory) && stateObj.inventory.length > 0) {
           rawInventory = stateObj.inventory.map(it => sanitizePublicInventoryItem(it.id, it));
           if (stateObj.settings) {
-            storeInfo = { ...storeInfo, ...stateObj.settings, upiId: OFFICIAL_UPI_ID, upiPayeeName: OFFICIAL_UPI_PAYEE };
+            storeInfo = {
+              ...storeInfo,
+              ...stateObj.settings,
+              upiId: (stateObj.settings.upiId || OFFICIAL_UPI_ID).trim(),
+              upiPayeeName: OFFICIAL_UPI_PAYEE,
+            };
             if (Array.isArray(stateObj.settings.lookbookSlides) && stateObj.settings.lookbookSlides.length > 0) {
               styleLookbooks = DEFAULT_STYLE_LOOKBOOKS.map(def => {
                 const match = stateObj.settings.lookbookSlides.find(s => s && s.category === def.category);
@@ -713,20 +1087,32 @@
               });
             }
           }
+          // Real cached stock exists — show immediately without glazing delay
+          isStoreLoading = false;
           applyStoreBranding();
           buildGroupedCatalog();
-          renderStorefront();
-          return;
+          return true;
         }
       }
-      loadSampleFallbackIfEmpty();
+      // Keep glossy glazing loader active while real cloud inventory fetches
+      isStoreLoading = true;
+      return false;
     }
 
     async function connectLiveStorefront() {
       try {
         const app = initializeApp(FIREBASE_CONFIG);
         auth = getAuth(app);
-        db = getFirestore(app);
+
+        // Enable Firestore IndexedDB persistence for instant repeat visits
+        try {
+          db = initializeFirestore(app, {
+            localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+          });
+        } catch (cacheErr) {
+          db = getFirestore(app);
+        }
+
         const cred = await signInAnonymously(auth);
         currentUser = cred.user;
 
@@ -735,7 +1121,12 @@
           (snap) => {
             if (snap.exists()) {
               const data = snap.data();
-              storeInfo = { ...storeInfo, ...data, upiId: OFFICIAL_UPI_ID, upiPayeeName: OFFICIAL_UPI_PAYEE };
+              storeInfo = {
+                ...storeInfo,
+                ...data,
+                upiId: (data.upiId || OFFICIAL_UPI_ID).trim(),
+                upiPayeeName: OFFICIAL_UPI_PAYEE,
+              };
               if (Array.isArray(data.lookbookSlides) && data.lookbookSlides.length > 0) {
                 styleLookbooks = DEFAULT_STYLE_LOOKBOOKS.map(def => {
                   const match = data.lookbookSlides.find(s => s && s.category === def.category);
@@ -745,10 +1136,11 @@
                 renderLookbookCarousel();
               }
               applyStoreBranding();
+              saveFastStorefrontCache();
             }
           },
           (err) => {
-            console.info("Store settings sync skipped (using local defaults):", err.code || err.message);
+            console.info("Store settings sync skipped:", err.code || err.message);
           }
         );
 
@@ -760,19 +1152,21 @@
             if (list.length > 0) {
               rawInventory = list;
               buildGroupedCatalog();
-              renderStorefront();
-            } else {
-              loadSampleFallbackIfEmpty();
+              saveFastStorefrontCache();
+              finishInitialLoading(false);
+            } else if (!snap.metadata.fromCache) {
+              // Confirmed empty from server
+              finishInitialLoading(true);
             }
           },
           (err) => {
-            console.info("Live inventory sync skipped (using local boutique catalog):", err.code || err.message);
-            loadSampleFallbackIfEmpty();
+            console.info("Live inventory sync fallback:", err.code || err.message);
+            finishInitialLoading(true);
           }
         );
       } catch (err) {
         console.info("Storefront offline/preview mode active:", err.code || err.message);
-        loadSampleFallbackIfEmpty();
+        finishInitialLoading(true);
       }
     }
 
@@ -796,6 +1190,9 @@
       if (instaEl) instaEl.textContent = storeInfo.instagram;
     }
 
+    // =========================================================================
+    // FILTERS, SEARCH, WISHLIST & CART LOGIC
+    // =========================================================================
     function selectCategory(cat) {
       selectedCategory = cat;
       onlyWishlist = false;
@@ -880,7 +1277,7 @@
         shoppingBag.push({
           variantId: item.id, name: item.name, category: item.category, hsnCode: item.hsnCode,
           size: item.size, color: item.color, price: item.customerPrice, gstRate: item.gstRate,
-          imageUrl: item.imageUrl, qty: 1, selected: true,
+          imageUrl: item.imageUrl, thumbUrl: item.thumbUrl || "", qty: 1, selected: true,
         });
       }
       activeCheckoutOrderRef = "";
@@ -950,10 +1347,26 @@
       if (idx === -1) return;
       const [item] = savedForLater.splice(idx, 1);
       const liveItem = rawInventory.find(i => i.id === variantId);
-      if (!liveItem || liveItem.stock <= 0) { showToast("Sorry, this item is currently out of stock.", "error"); saveBagStorage(); renderFullCartPage(); return; }
+      if (!liveItem || liveItem.stock <= 0) {
+        showToast("Sorry, this item is currently out of stock.", "error");
+        saveBagStorage();
+        renderFullCartPage();
+        return;
+      }
       const existing = shoppingBag.find(b => b.variantId === variantId);
-      if (existing) { existing.qty = Math.min(liveItem.stock, existing.qty + item.qty); existing.selected = true; }
-      else shoppingBag.unshift({ ...item, qty: Math.min(liveItem.stock, item.qty || 1), price: liveItem.customerPrice, selected: true });
+      if (existing) {
+        existing.qty = Math.min(liveItem.stock, existing.qty + item.qty);
+        existing.selected = true;
+      } else {
+        shoppingBag.unshift({
+          ...item,
+          qty: Math.min(liveItem.stock, item.qty || 1),
+          price: liveItem.customerPrice,
+          imageUrl: liveItem.imageUrl || item.imageUrl,
+          thumbUrl: liveItem.thumbUrl || item.thumbUrl || "",
+          selected: true,
+        });
+      }
       activeCheckoutOrderRef = "";
       saveBagStorage();
       renderBagDrawer();
@@ -1003,12 +1416,15 @@
 
     function syncCheckoutField(field, value) { checkoutForm[field] = value; }
 
+    // =========================================================================
+    // UPI CHECKOUT & ATOMIC FIRESTORE STOCK DEDUCTION
+    // =========================================================================
     async function completeUpiCheckoutAndPlaceOrder(event) {
       event.preventDefault();
       const totals = getSelectedCartTotals();
       if (totals.selectedItems.length === 0) { showToast("Please select at least one item in your cart.", "error"); return; }
 
-      // Validate live stock and refresh prices from latest inventory before placing order
+      // Validate live stock & refresh prices from latest inventory
       let cartUpdated = false;
       for (const bagItem of totals.selectedItems) {
         const liveInv = rawInventory.find(i => i.id === bagItem.variantId);
@@ -1091,6 +1507,7 @@
           });
         }
 
+        const activeUpiId = (storeInfo.upiId || OFFICIAL_UPI_ID).trim();
         const onlineOrder = {
           id: orderId,
           orderNumber,
@@ -1098,8 +1515,8 @@
           customerName: name,
           customerPhone: phone,
           customerAddress: `${address}, ${city} - ${pincode}`,
-          upiIdPaidTo: OFFICIAL_UPI_ID,
-          upiPayeeName: OFFICIAL_UPI_PAYEE,
+          upiIdPaidTo: activeUpiId,
+          upiPayeeName: storeInfo.upiPayeeName || OFFICIAL_UPI_PAYEE,
           utrNumber,
           status: "Pending Payment Verification",
           stockDeducted: true,
@@ -1139,6 +1556,7 @@
           if (liveInv) liveInv.stock = Math.max(0, Number(liveInv.stock) - bagItem.qty);
         });
         buildGroupedCatalog();
+        saveFastStorefrontCache();
         renderCatalogSection();
 
         const pendingQueue = parseJsonSafe(safeStorageGet("hoa_pending_online_orders"), []);
@@ -1162,6 +1580,9 @@
       }
     }
 
+    // =========================================================================
+    // MINI-BAG DRAWER & FULL-SCREEN CART / CHECKOUT RENDERERS
+    // =========================================================================
     function renderBagDrawer() {
       const itemsEl = document.getElementById("bag-drawer-items");
       const footerEl = document.getElementById("bag-drawer-footer");
@@ -1190,26 +1611,29 @@
             <div class="h-full bg-emerald-600 transition-all" style="width:${totals.progressPct}%"></div>
           </div>
         </div>
-        ${shoppingBag.map(b => `
-          <div class="p-3 rounded-2xl border border-sand bg-white flex gap-3 items-center">
-            <div class="w-16 h-20 rounded-xl bg-alabaster border border-sand overflow-hidden shrink-0 flex items-center justify-center p-1">
-              ${b.imageUrl ? `<img src="${b.imageUrl}" alt="${escapeHtml(b.name)}" class="w-full h-full object-contain" />` : `<span class="text-[10px] font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
-            </div>
-            <div class="flex-1 min-w-0">
-              <p class="text-xs font-bold text-charcoal truncate">${escapeHtml(b.name)}</p>
-              <p class="text-[11px] text-muted mt-0.5">${[b.size, b.color].filter(Boolean).join(" • ") || escapeHtml(b.category)}</p>
-              <p class="text-xs font-bold text-burgundy mt-1">${formatINR(b.price)}</p>
-              <div class="flex items-center justify-between mt-2">
-                <div class="inline-flex items-center border border-sand rounded-lg bg-alabaster overflow-hidden">
-                  <button onclick="updateBagItemQty('${b.variantId}', -1)" class="px-2.5 py-0.5 text-xs font-bold hover:bg-blush">-</button>
-                  <span class="px-2.5 py-0.5 text-xs font-semibold">${b.qty}</span>
-                  <button onclick="updateBagItemQty('${b.variantId}', 1)" class="px-2.5 py-0.5 text-xs font-bold hover:bg-blush">+</button>
+        ${shoppingBag.map(b => {
+          const thumbSrc = b.thumbUrl || b.imageUrl || "";
+          return `
+            <div class="p-3 rounded-2xl border border-sand bg-white flex gap-3 items-center">
+              <div class="w-16 h-20 rounded-xl bg-alabaster border border-sand overflow-hidden shrink-0 flex items-center justify-center p-1">
+                ${thumbSrc ? `<img src="${thumbSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="w-full h-full object-contain" />` : `<span class="text-[10px] font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
+              </div>
+              <div class="flex-1 min-w-0">
+                <p class="text-xs font-bold text-charcoal truncate">${escapeHtml(b.name)}</p>
+                <p class="text-[11px] text-muted mt-0.5">${[b.size, b.color].filter(Boolean).join(" • ") || escapeHtml(b.category)}</p>
+                <p class="text-xs font-bold text-burgundy mt-1">${formatINR(b.price)}</p>
+                <div class="flex items-center justify-between mt-2">
+                  <div class="inline-flex items-center border border-sand rounded-lg bg-alabaster overflow-hidden">
+                    <button onclick="updateBagItemQty('${b.variantId}', -1)" class="px-2.5 py-0.5 text-xs font-bold hover:bg-blush">-</button>
+                    <span class="px-2.5 py-0.5 text-xs font-semibold">${b.qty}</span>
+                    <button onclick="updateBagItemQty('${b.variantId}', 1)" class="px-2.5 py-0.5 text-xs font-bold hover:bg-blush">+</button>
+                  </div>
+                  <button onclick="removeBagItem('${b.variantId}')" class="text-[11px] text-red-600 hover:underline">Delete</button>
                 </div>
-                <button onclick="removeBagItem('${b.variantId}')" class="text-[11px] text-red-600 hover:underline">Delete</button>
               </div>
             </div>
-          </div>
-        `).join("")}
+          `;
+        }).join("")}
       `;
 
       footerEl.innerHTML = `
@@ -1316,10 +1740,11 @@
                 </div>
 
                 <div class="p-4 sm:p-5 rounded-2xl bg-alabaster border border-sand flex flex-col sm:flex-row items-center gap-5">
-                  <div class="p-3 bg-white rounded-2xl border border-sand shadow-sm shrink-0">
+                  <!-- sf-qr-safe-white keeps QR background pure white in Dark Mode for instant scanning -->
+                  <div class="sf-qr-safe-white p-3 bg-white rounded-2xl border border-sand shadow-sm shrink-0">
                     <img
                       src="${upi.qrImageUrl}"
-                      alt="QR Code"
+                      alt="UPI QR Code"
                       class="w-44 h-44 object-contain block"
                     />
                   </div>
@@ -1404,11 +1829,12 @@
                 : `<div class="divide-y divide-sand">
                     ${shoppingBag.map(b => {
                       const isChecked = b.selected !== false;
+                      const thumbSrc = b.thumbUrl || b.imageUrl || "";
                       return `
                         <div class="py-5 flex gap-3 sm:gap-4 items-start ${isChecked ? '' : 'opacity-65'}">
                           <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleBagItemSelect('${b.variantId}')" class="mt-2 w-4 h-4 accent-burgundy rounded cursor-pointer shrink-0" />
                           <div class="w-20 h-28 sm:w-28 sm:h-36 rounded-xl bg-alabaster border border-sand overflow-hidden shrink-0 flex items-center justify-center p-1.5">
-                            ${b.imageUrl ? `<img src="${b.imageUrl}" alt="${escapeHtml(b.name)}" class="w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
+                            ${thumbSrc ? `<img src="${thumbSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
                           </div>
                           <div class="flex-1 min-w-0 space-y-1.5">
                             <div class="flex items-start justify-between gap-2">
@@ -1444,21 +1870,24 @@
               <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
                 <h3 class="font-serif text-xl font-bold text-charcoal border-b border-sand pb-3">Saved for later (${savedForLater.length})</h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                  ${savedForLater.map(s => `
-                    <div class="p-3.5 rounded-2xl border border-sand bg-alabaster/40 flex flex-col justify-between gap-3">
-                      <div>
-                        <div class="aspect-[4/5] rounded-xl bg-white border border-sand overflow-hidden flex items-center justify-center p-2 mb-2.5">
-                          ${s.imageUrl ? `<img src="${s.imageUrl}" alt="${escapeHtml(s.name)}" class="w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(s.category.slice(0, 2))}</span>`}
+                  ${savedForLater.map(s => {
+                    const thumbSrc = s.thumbUrl || s.imageUrl || "";
+                    return `
+                      <div class="p-3.5 rounded-2xl border border-sand bg-alabaster/40 flex flex-col justify-between gap-3">
+                        <div>
+                          <div class="aspect-[4/5] rounded-xl bg-white border border-sand overflow-hidden flex items-center justify-center p-2 mb-2.5">
+                            ${thumbSrc ? `<img src="${thumbSrc}" loading="lazy" decoding="async" alt="${escapeHtml(s.name)}" class="w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(s.category.slice(0, 2))}</span>`}
+                          </div>
+                          <p class="text-xs font-bold text-charcoal line-clamp-2">${escapeHtml(s.name)}</p>
+                          <p class="text-sm font-bold text-burgundy mt-1">${formatINR(s.price)}</p>
                         </div>
-                        <p class="text-xs font-bold text-charcoal line-clamp-2">${escapeHtml(s.name)}</p>
-                        <p class="text-sm font-bold text-burgundy mt-1">${formatINR(s.price)}</p>
+                        <div class="space-y-1.5">
+                          <button type="button" onclick="moveSavedItemToCart('${s.variantId}')" class="w-full py-2 rounded-full border border-burgundy bg-white text-burgundy text-xs font-semibold hover:bg-blush transition">Move to Cart</button>
+                          <button type="button" onclick="removeSavedItem('${s.variantId}')" class="w-full py-1 text-[11px] text-muted hover:text-red-700">Delete</button>
+                        </div>
                       </div>
-                      <div class="space-y-1.5">
-                        <button type="button" onclick="moveSavedItemToCart('${s.variantId}')" class="w-full py-2 rounded-full border border-burgundy bg-white text-burgundy text-xs font-semibold hover:bg-blush transition">Move to Cart</button>
-                        <button type="button" onclick="removeSavedItem('${s.variantId}')" class="w-full py-1 text-[11px] text-muted hover:text-red-700">Delete</button>
-                      </div>
-                    </div>
-                  `).join("")}
+                    `;
+                  }).join("")}
                 </div>
               </div>
             ` : ""}
@@ -1495,6 +1924,9 @@
       `;
     }
 
+    // =========================================================================
+    // CATALOG, FILTERS & FAST THUMBNAIL PRODUCT GRID (WITH GLAZING LOADER)
+    // =========================================================================
     function updateHeaderBadges() {
       const bagBadge = document.getElementById("bag-count-badge");
       if (bagBadge) bagBadge.textContent = shoppingBag.reduce((s, b) => s + b.qty, 0);
@@ -1568,6 +2000,14 @@
       const chips = document.getElementById("active-filter-chips");
       if (!grid) return;
 
+      // Show glossy glazing cards while live Firestore stock is loading
+      if (isStoreLoading) {
+        if (heading) heading.innerHTML = `All Collections <span class="text-sm font-sans font-normal text-muted">(Loading...)</span>`;
+        if (chips) chips.innerHTML = "";
+        grid.innerHTML = renderGlazeProductSkeletons(6);
+        return;
+      }
+
       const q = searchQuery.trim().toLowerCase();
       let list = groupedProducts.filter(g => {
         if (onlyWishlist && !wishlistIds.has(g.groupKey)) return false;
@@ -1608,11 +2048,11 @@
         return;
       }
 
-      grid.innerHTML = list.map(g => {
+      grid.innerHTML = list.map((g, idx) => {
         const isWish = wishlistIds.has(g.groupKey);
         const outOfStock = g.totalStock <= 0;
 
-        // Track per-size total stock so sold-out sizes (e.g. XXXL = 0) are never shown in active pink boxes
+        // Track per-size total stock so sold-out sizes are never shown as active
         const sizeStockMap = new Map();
         g.variants.forEach(v => {
           if (!v.size) return;
@@ -1625,13 +2065,36 @@
 
         const priceDisplay = g.minPrice === g.maxPrice ? formatINR(g.minPrice) : `${formatINR(g.minPrice)} – ${formatINR(g.maxPrice)}`;
 
+        // Use fast 320px WebP thumbnail in grid & quietly preload 1600px HD photo on hover/touch
+        const cardThumb = g.thumbUrl || g.imageUrl || "";
+        const hdPreloadAttr = g.imageUrl && g.imageUrl !== cardThumb
+          ? `onmouseenter="preloadHdImage('${encodeURIComponent(g.imageUrl)}')" ontouchstart="preloadHdImage('${encodeURIComponent(g.imageUrl)}')"`
+          : "";
+        const imgLoadAttrs = idx < 6
+          ? 'loading="eager" fetchpriority="high" decoding="async"'
+          : 'loading="lazy" decoding="async"';
+
         return `
-          <article onclick="openProductQuickView('${encodeURIComponent(g.groupKey)}')" class="group cursor-pointer bg-white rounded-2xl border border-sand/80 hover:border-burgundy/50 overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between">
+          <article
+            onclick="openProductQuickView('${encodeURIComponent(g.groupKey)}')"
+            ${hdPreloadAttr}
+            class="group cursor-pointer bg-white rounded-2xl border border-sand/80 hover:border-burgundy/50 overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
+          >
             <div>
-              <div class="relative aspect-[3/4] bg-alabaster/70 overflow-hidden flex items-center justify-center p-2">
-                ${g.imageUrl ? `<img src="${g.imageUrl}" alt="${escapeHtml(g.name)}" class="w-full h-full object-contain group-hover:scale-105 transition duration-300" />` : `<div class="text-center p-4"><span class="font-logo text-2xl font-bold text-burgundy/40">HOA</span><p class="text-[10px] uppercase tracking-wider text-muted mt-1">${escapeHtml(g.category)}</p></div>`}
-                <button type="button" onclick="toggleWishlistItem('${encodeURIComponent(g.groupKey)}', event)" class="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/90 border border-sand flex items-center justify-center shadow-xs hover:scale-110 transition ${isWish ? "text-rose-600" : "text-charcoal"}" aria-label="Save to Wishlist">${isWish ? "♥" : "♡"}</button>
-                ${outOfStock ? `<span class="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-md bg-charcoal/85 text-white text-[10px] font-bold uppercase tracking-wider">Sold Out</span>` : (g.totalStock <= 3 ? `<span class="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">Only ${g.totalStock} left</span>` : "")}
+              <div class="${cardThumb ? 'sf-img-glaze' : ''} relative aspect-[3/4] bg-alabaster/70 overflow-hidden flex items-center justify-center p-2">
+                ${cardThumb
+                  ? `<img
+                       src="${cardThumb}"
+                       ${imgLoadAttrs}
+                       alt="${escapeHtml(g.name)}"
+                       onload="markImageLoaded(this)"
+                       onerror="markImageLoaded(this)"
+                       class="w-full h-full object-contain opacity-0 group-hover:scale-105 transition-all duration-300"
+                     />`
+                  : `<div class="text-center p-4"><span class="font-logo text-2xl font-bold text-burgundy/40">HOA</span><p class="text-[10px] uppercase tracking-wider text-muted mt-1">${escapeHtml(g.category)}</p></div>`
+                }
+                <button type="button" onclick="toggleWishlistItem('${encodeURIComponent(g.groupKey)}', event)" class="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white/90 border border-sand flex items-center justify-center shadow-xs hover:scale-110 transition ${isWish ? "text-rose-600" : "text-charcoal"}" aria-label="Save to Wishlist">${isWish ? "♥" : "♡"}</button>
+                ${outOfStock ? `<span class="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-md bg-charcoal/85 text-white text-[10px] font-bold uppercase tracking-wider">Sold Out</span>` : (g.totalStock <= 3 ? `<span class="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">Only ${g.totalStock} left</span>` : "")}
               </div>
               <div class="p-3 sm:p-4 space-y-1">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-gold">${escapeHtml(g.category)}</p>
@@ -1649,6 +2112,9 @@
       }).join("");
     }
 
+    // =========================================================================
+    // PRODUCT QUICK-VIEW (CLEAN IMAGE — HOVER-ZOOM & TOOLTIP REMOVED) + HD LIGHTBOX
+    // =========================================================================
     function openProductQuickView(encodedKey) {
       const group = groupedProducts.find(g => g.groupKey === decodeURIComponent(encodedKey));
       if (!group) return;
@@ -1673,30 +2139,25 @@
       if (!body) return;
       const activeVar = group.variants.find(v => v.id === selectedVariantId) || group.variants[0];
       const outOfStock = !activeVar || activeVar.stock <= 0;
-      const activeImage = activeVar.imageUrl || group.imageUrl || "";
-      const safeCaption = escapeHtml(group.name + ([activeVar.size, activeVar.color].filter(Boolean).length ? " (" + [activeVar.size, activeVar.color].filter(Boolean).join(" / ") + ")" : ""));
+      const hdImage = activeVar.imageUrl || group.imageUrl || "";
+      const captionText = group.name + ([activeVar.size, activeVar.color].filter(Boolean).length ? " (" + [activeVar.size, activeVar.color].filter(Boolean).join(" / ") + ")" : "");
 
       body.innerHTML = `
         <div class="grid grid-cols-1 md:grid-cols-12">
           <div class="md:col-span-6 bg-alabaster p-4 sm:p-6 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-sand relative">
-            ${activeImage
+            ${hdImage
               ? `<div
-                   id="qv-zoom-box"
-                   onmousemove="handleQuickViewImageZoom(event)"
-                   onmouseleave="resetQuickViewImageZoom()"
-                   onclick="openImageLightbox('${encodeURIComponent(activeImage)}', '${encodeURIComponent(group.name)}')"
-                   title="Hover to zoom • Click to open full screen"
-                   class="relative overflow-hidden rounded-2xl shadow-sm bg-white p-1 border border-sand/80 cursor-zoom-in group select-none"
+                   onclick="openImageLightbox('${encodeURIComponent(hdImage)}', '${encodeURIComponent(captionText)}')"
+                   class="sf-img-glaze relative overflow-hidden rounded-2xl shadow-sm bg-white p-1 border border-sand/80 cursor-pointer select-none"
                  >
                    <img
-                     id="qv-zoom-img"
-                     src="${activeImage}"
+                     src="${hdImage}"
+                     decoding="async"
                      alt="${escapeHtml(group.name)}"
-                     class="max-h-[55vh] w-auto object-contain rounded-xl transition-transform duration-150 ease-out will-change-transform"
+                     onload="markImageLoaded(this)"
+                     onerror="markImageLoaded(this)"
+                     class="max-h-[55vh] w-auto object-contain rounded-xl opacity-0 transition-opacity duration-300"
                    />
-                   <span class="pointer-events-none absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-charcoal/80 text-white text-[10px] font-semibold backdrop-blur-xs opacity-90 group-hover:opacity-100 transition">
-                     🔍 Hover to zoom • Click for full view
-                   </span>
                  </div>`
               : `<div class="py-20 text-center"><span class="font-logo text-4xl font-bold text-burgundy/40">HOA</span></div>`
             }
@@ -1733,24 +2194,6 @@
       `;
     }
 
-    function handleQuickViewImageZoom(event) {
-      const box = document.getElementById("qv-zoom-box");
-      const img = document.getElementById("qv-zoom-img");
-      if (!box || !img) return;
-      const rect = box.getBoundingClientRect();
-      const xPct = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
-      const yPct = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
-      img.style.transformOrigin = `${xPct}% ${yPct}%`;
-      img.style.transform = "scale(2.35)";
-    }
-
-    function resetQuickViewImageZoom() {
-      const img = document.getElementById("qv-zoom-img");
-      if (!img) return;
-      img.style.transformOrigin = "center center";
-      img.style.transform = "scale(1)";
-    }
-
     function openImageLightbox(encodedSrc, encodedCaption = "") {
       const modal = document.getElementById("image-lightbox-modal");
       const img = document.getElementById("image-lightbox-img");
@@ -1776,11 +2219,16 @@
     }
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeImageLightbox();
+      if (e.key === "Escape") {
+        closeImageLightbox();
+        closeProductModal();
+      }
     });
 
     function renderStorefront() {
       applyStoreBranding();
+      updateDarkModeButtons();
+      updateGlazeLoadingIndicators();
       updateHeaderBadges();
       renderCategoryStrip();
       renderLookbookCarousel();
@@ -1788,7 +2236,13 @@
       renderCatalogSection();
     }
 
+    // =========================================================================
+    // EXPOSE GLOBAL HANDLERS & BOOT STOREFRONT
+    // =========================================================================
     Object.assign(window, {
+      toggleDarkMode,
+      markImageLoaded,
+      preloadHdImage,
       selectCategory,
       setSearchQuery,
       setSortOrder,
@@ -1805,8 +2259,6 @@
       openProductQuickView,
       closeProductModal,
       selectQuickViewVariant,
-      handleQuickViewImageZoom,
-      resetQuickViewImageZoom,
       openImageLightbox,
       closeImageLightbox,
       addVariantToBag,
@@ -1826,6 +2278,12 @@
     });
 
     try { localStorage.removeItem("hoa_custom_lookbooks_v1"); } catch (e) {}
+
+    // Safety fallback so glazing loader never stays stuck if offline
+    loadingTimeoutId = setTimeout(() => {
+      if (isStoreLoading) finishInitialLoading(true);
+    }, 6500);
+
     loadCachedInventoryFallback();
     renderStorefront();
     connectLiveStorefront();
