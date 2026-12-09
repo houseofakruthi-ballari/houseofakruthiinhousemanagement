@@ -81,6 +81,11 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+    /* Smooth high-DPI bicubic/Lanczos image scaling (prevents harsh contrast/nearest-neighbor grain) */
+    img {
+      image-rendering: auto;
+    }
+
     /* Off-screen paint optimization for smooth scroll-as-you-go product grids */
     .sf-card-opt {
       content-visibility: auto;
@@ -614,7 +619,7 @@
     const OFFICIAL_UPI_PAYEE = "HOUSE OF AKRUTHI";
     const FREE_SHIPPING_THRESHOLD = 3999;
     const DARK_MODE_KEY = "hoa_storefront_dark_mode_v1";
-    const FAST_CATALOG_CACHE_KEY = "hoa_storefront_fast_catalog_v2";
+    const FAST_CATALOG_CACHE_KEY = "hoa_storefront_fast_catalog_v3";
 
     // =========================================================================
     // PRIVATE COURIER SHIPPING ZONES FROM BALLARI (FOR ORDERS BELOW ₹3,999)
@@ -678,6 +683,7 @@
     const STORE_SYNC_CODE = (safeStorageGet("house_of_akruthi_sync_code_v1") || "HOA-BALLARI-01").trim().toUpperCase();
     const CACHE_KEYS = [
       FAST_CATALOG_CACHE_KEY,
+      "hoa_storefront_fast_catalog_v2",
       "hoa_storefront_fast_catalog_v1",
       "house_of_akruthi_cloud_cache_v3",
       "house_of_akruthi_cloud_cache_v2",
@@ -755,16 +761,18 @@
       utrNumber: "",
     };
 
-    // Inject crisp image rendering CSS
-    (function injectFastRenderCss() {
-      if (document.getElementById("sf-fast-perf-css")) return;
+    // Ensure smooth natural high-DPI rendering (removes harsh contrast/nearest-neighbor grain)
+    (function injectSmoothImageCss() {
+      const legacy = document.getElementById("sf-fast-perf-css");
+      if (legacy) legacy.remove();
+      if (document.getElementById("sf-smooth-hd-css")) return;
       const st = document.createElement("style");
-      st.id = "sf-fast-perf-css";
+      st.id = "sf-smooth-hd-css";
       st.textContent = `
-        .sf-sharp-img {
-          image-rendering: -webkit-optimize-contrast;
+        .sf-hd-img {
+          image-rendering: auto;
+          -webkit-backface-visibility: hidden;
           backface-visibility: hidden;
-          transform: translateZ(0);
         }
       `;
       document.head.appendChild(st);
@@ -1098,7 +1106,7 @@
               ${loadAttrs}
               alt="${escapeHtml(slide.title)}"
               onload="markImageLoaded(this)"
-              class="sf-sharp-img w-full h-full object-cover opacity-0 group-hover:scale-105 transition-all duration-500"
+              class="sf-hd-img w-full h-full object-cover opacity-0 group-hover:scale-105 transition-all duration-500"
               onerror="markImageLoaded(this); this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
             />
             <div class="hidden w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-blush to-alabaster">
@@ -1235,6 +1243,7 @@
         stock: Math.max(0, Number(raw.stock) || 0),
         imageUrl: raw.imageUrl || "",
         thumbUrl: raw.thumbUrl || "",
+        thumbVersion: Number(raw.thumbVersion) || 0,
         createdAt: Number(raw.createdAt) || 0,
       };
     }
@@ -1254,6 +1263,7 @@
             gstRate: item.gstRate,
             imageUrl: item.imageUrl || "",
             thumbUrl: item.thumbUrl || "",
+            thumbVersion: Number(item.thumbVersion) || 0,
             totalStock: 0,
             createdAt: item.createdAt,
             variants: [],
@@ -1264,7 +1274,13 @@
         if (item.customerPrice < g.minPrice) g.minPrice = item.customerPrice;
         if (item.customerPrice > g.maxPrice) g.maxPrice = item.customerPrice;
         if (!g.imageUrl && item.imageUrl) g.imageUrl = item.imageUrl;
-        if (!g.thumbUrl && item.thumbUrl) g.thumbUrl = item.thumbUrl;
+        if (!g.thumbUrl && item.thumbUrl) {
+          g.thumbUrl = item.thumbUrl;
+          g.thumbVersion = Number(item.thumbVersion) || 0;
+        } else if (Number(item.thumbVersion) > g.thumbVersion && item.thumbUrl) {
+          g.thumbUrl = item.thumbUrl;
+          g.thumbVersion = Number(item.thumbVersion) || 0;
+        }
         if (item.createdAt > g.createdAt) g.createdAt = item.createdAt;
         g.variants.push(item);
       });
@@ -1857,7 +1873,7 @@
           return `
             <div class="p-3 rounded-2xl border border-sand bg-white flex gap-3 items-center">
               <div class="w-16 h-20 rounded-xl bg-alabaster border border-sand overflow-hidden shrink-0 flex items-center justify-center p-1">
-                ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="sf-sharp-img w-full h-full object-contain" />` : `<span class="text-[10px] font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
+                ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="sf-hd-img w-full h-full object-contain" />` : `<span class="text-[10px] font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
               </div>
               <div class="flex-1 min-w-0">
                 <p class="text-xs font-bold text-charcoal truncate">${escapeHtml(b.name)}</p>
@@ -2125,7 +2141,7 @@
                         <div class="py-5 flex gap-3 sm:gap-4 items-start ${isChecked ? '' : 'opacity-65'}">
                           <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleBagItemSelect('${b.variantId}')" class="mt-2 w-4 h-4 accent-burgundy rounded cursor-pointer shrink-0" />
                           <div class="w-20 h-28 sm:w-28 sm:h-36 rounded-xl bg-alabaster border border-sand overflow-hidden shrink-0 flex items-center justify-center p-1.5">
-                            ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="sf-sharp-img w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
+                            ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="sf-hd-img w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
                           </div>
                           <div class="flex-1 min-w-0 space-y-1.5">
                             <div class="flex items-start justify-between gap-2">
@@ -2167,7 +2183,7 @@
                       <div class="p-3.5 rounded-2xl border border-sand bg-alabaster/40 flex flex-col justify-between gap-3">
                         <div>
                           <div class="aspect-[4/5] rounded-xl bg-white border border-sand overflow-hidden flex items-center justify-center p-2 mb-2.5">
-                            ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(s.name)}" class="sf-sharp-img w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(s.category.slice(0, 2))}</span>`}
+                            ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(s.name)}" class="sf-hd-img w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(s.category.slice(0, 2))}</span>`}
                           </div>
                           <p class="text-xs font-bold text-charcoal line-clamp-2">${escapeHtml(s.name)}</p>
                           <p class="text-sm font-bold text-burgundy mt-1">${formatINR(s.price)}</p>
@@ -2373,7 +2389,10 @@
 
       const priceDisplay = g.minPrice === g.maxPrice ? formatINR(g.minPrice) : `${formatINR(g.minPrice)} – ${formatINR(g.maxPrice)}`;
 
-      const cardThumb = g.thumbUrl || g.imageUrl || "";
+      // Prefer high-res Storage thumbnail (v3+) when available; otherwise use full HD imageUrl so cards never stretch grainy low-res thumbnails
+      const hasHighResCloudThumb = Boolean(g.thumbUrl && g.thumbUrl.startsWith("http") && Number(g.thumbVersion) >= 3);
+      const cardThumb = hasHighResCloudThumb ? g.thumbUrl : (g.imageUrl || g.thumbUrl || "");
+      const fallbackSrc = cardThumb === g.thumbUrl && g.imageUrl ? g.imageUrl : (g.thumbUrl || "");
       const hdPreloadAttr = g.imageUrl && g.imageUrl !== cardThumb
         ? `onmouseenter="preloadHdImage('${encodeURIComponent(g.imageUrl)}')" ontouchstart="preloadHdImage('${encodeURIComponent(g.imageUrl)}')"`
         : "";
@@ -2395,8 +2414,8 @@
                      ${imgLoadAttrs}
                      alt="${escapeHtml(g.name)}"
                      onload="markImageLoaded(this)"
-                     onerror="markImageLoaded(this)"
-                     class="sf-sharp-img w-full h-full object-contain opacity-0 group-hover:scale-105 transition-all duration-300"
+                     onerror="if ('${fallbackSrc}' && this.src !== '${fallbackSrc}') { this.src = '${fallbackSrc}'; } else { markImageLoaded(this); }"
+                     class="sf-hd-img w-full h-full object-contain opacity-0 group-hover:scale-105 transition-all duration-300"
                    />`
                 : `<div class="text-center p-4"><span class="font-logo text-2xl font-bold text-burgundy/40">HOA</span><p class="text-[10px] uppercase tracking-wider text-muted mt-1">${escapeHtml(g.category)}</p></div>`
               }
@@ -2560,7 +2579,8 @@
       if (!body) return;
       const activeVar = group.variants.find(v => v.id === selectedVariantId) || group.variants[0];
       const outOfStock = !activeVar || activeVar.stock <= 0;
-      const hdImage = activeVar.imageUrl || group.imageUrl || "";
+      const hdImage = activeVar.imageUrl || group.imageUrl || activeVar.thumbUrl || group.thumbUrl || "";
+      const fallbackThumb = activeVar.thumbUrl || group.thumbUrl || "";
 
       body.innerHTML = `
         <div class="grid grid-cols-1 md:grid-cols-12">
@@ -2575,8 +2595,8 @@
                      decoding="async"
                      alt="${escapeHtml(group.name)}"
                      onload="markImageLoaded(this)"
-                     onerror="markImageLoaded(this)"
-                     class="sf-sharp-img max-h-[55vh] w-auto object-contain rounded-xl opacity-0 transition-opacity duration-300"
+                     onerror="if ('${fallbackThumb}' && this.src !== '${fallbackThumb}') { this.src = '${fallbackThumb}'; } else { markImageLoaded(this); }"
+                     class="sf-hd-img max-h-[55vh] w-auto object-contain rounded-xl opacity-0 transition-opacity duration-300"
                    />
                  </div>`
               : `<div class="py-20 text-center"><span class="font-logo text-4xl font-bold text-burgundy/40">HOA</span></div>`
