@@ -5,24 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>House of Akruthi — Official Online Store | Kurtas, Kurta Sets &amp; Ethnic Wear</title>
 
-  <!-- Apply saved Dark Mode before first paint to prevent white flash -->
+  <!-- 1. Apply saved Dark Mode before first paint (zero white flash) -->
+  <!-- 2. Immediately pre-fetch the single lightweight public catalog doc in parallel with CSS/SDK for instant first-time visitor load -->
   <script>
     (function () {
       try {
         if (localStorage.getItem('hoa_storefront_dark_mode_v1') === '1') {
           document.documentElement.classList.add('dark');
         }
-      } catch (e) {}
+        var syncCode = (localStorage.getItem('house_of_akruthi_sync_code_v1') || 'HOA-BALLARI-01').trim().toUpperCase();
+        var fastUrl = 'https://firestore.googleapis.com/v1/projects/houseofakruthiballari/databases/(default)/documents/hoa_stores/' + encodeURIComponent(syncCode) + '/public/catalog';
+        window.__hoaFastBootPromise = fetch(fastUrl, { mode: 'cors', credentials: 'omit' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+      } catch (e) {
+        window.__hoaFastBootPromise = Promise.resolve(null);
+      }
     })();
   </script>
 
   <!-- Brand Favicon -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='60' fill='%23F29595'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%23FCE27C' stroke-width='1.8'/%3E%3Ctext x='60' y='76' text-anchor='middle' font-family='Georgia,serif' font-size='48' font-weight='500' fill='%23FCE27C'%3EA%3C/text%3E%3C/svg%3E" />
 
-  <!-- Preconnect for faster Fonts & Firebase Storage Images -->
+  <!-- Preconnect & Module Preloads for Instant First-Time Visitor Load -->
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
   <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js" />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js" />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js" />
+
+  <!-- Google Fonts: Cinzel, Playfair Display & Inter -->
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS -->
@@ -63,6 +80,12 @@
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Off-screen paint optimization for smooth scroll-as-you-go product grids */
+    .sf-card-opt {
+      content-visibility: auto;
+      contain-intrinsic-size: 240px 410px;
+    }
 
     /* =====================================================================
        GLOSSY GLAZING LOADING ANIMATIONS (PORCELAIN & ROSE-GOLD SHEEN)
@@ -273,7 +296,7 @@
 
   <!-- Top Announcement Ticker -->
   <div class="bg-burgundy text-white text-[11px] sm:text-xs py-2 px-4 text-center font-medium tracking-wide">
-    <span>FREE SHIPPING ON ORDERS ABOVE ₹3,999 • DESIGNED FOR THE DIVINE IN YOU</span>
+    <span>FREE SHIPPING ON ORDERS ABOVE ₹3,999 • PRIVATE COURIER DISPATCH FROM BALLARI • DESIGNED FOR THE DIVINE IN YOU</span>
   </div>
 
   <!-- Sticky Retail Navbar -->
@@ -332,7 +355,7 @@
             <span id="bag-count-badge" class="px-1.5 py-0.5 rounded-full bg-white text-burgundy text-[11px] font-bold">0</span>
           </button>
 
-          <!-- Top-Right Dark Mode Toggle (Matches Admin Portal) -->
+          <!-- Top-Right Dark Mode Toggle -->
           <button
             type="button"
             onclick="toggleDarkMode()"
@@ -434,10 +457,11 @@
           <div id="desktop-filter-facets" class="space-y-5"></div>
         </aside>
 
-        <!-- Product Grid -->
+        <!-- Product Grid + Scroll-As-You-Go Sentinel -->
         <div class="lg:col-span-9">
           <div id="active-filter-chips" class="flex flex-wrap gap-2 mb-4"></div>
           <div id="product-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-6"></div>
+          <div id="catalog-scroll-sentinel" class="mt-6"></div>
         </div>
       </div>
     </section>
@@ -471,8 +495,8 @@
       </div>
 
       <div class="space-y-2">
-        <h5 class="font-bold uppercase tracking-wider text-charcoal">100% Authentic &amp; Live Stock</h5>
-        <p class="text-muted leading-relaxed">Every item displayed is synced live with our Ballari store inventory. Prices shown are inclusive of applicable GST.</p>
+        <h5 class="font-bold uppercase tracking-wider text-charcoal">Private Courier Shipping</h5>
+        <p class="text-muted leading-relaxed">Dispatched from Ballari via trusted private courier (DTDC / Professional / Bluedart). Free shipping on orders ₹3,999 &amp; above.</p>
       </div>
     </div>
     <div class="border-t border-sand py-4 px-4 text-center text-[11px] text-muted bg-white">
@@ -559,7 +583,7 @@
 
   <!-- Toast Notification Container -->
   <div id="store-toast" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
-  <!-- END OF PART 1 OF 2 — PASTE PART 2 DIRECTLY BELOW THIS LINE -->
+  <!-- END OF STOREFRONT PART 1 OF 2 — PASTE PART 2 DIRECTLY BELOW THIS LINE -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -575,7 +599,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // =========================================================================
-    // FIREBASE LIVE CONFIGURATION (SYNCED WITH ADMIN PORTAL)
+    // FIREBASE LIVE CONFIGURATION (MATCHES ADMIN PORTAL)
     // =========================================================================
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyAzRwWxEKzaxNlOalWpJZphEwnK7JJjE8Q",
@@ -590,7 +614,56 @@
     const OFFICIAL_UPI_PAYEE = "HOUSE OF AKRUTHI";
     const FREE_SHIPPING_THRESHOLD = 3999;
     const DARK_MODE_KEY = "hoa_storefront_dark_mode_v1";
-    const FAST_CATALOG_CACHE_KEY = "hoa_storefront_fast_catalog_v1";
+    const FAST_CATALOG_CACHE_KEY = "hoa_storefront_fast_catalog_v2";
+
+    // =========================================================================
+    // PRIVATE COURIER SHIPPING ZONES FROM BALLARI (FOR ORDERS BELOW ₹3,999)
+    // Dispatched from Ballari (PIN 583103) via DTDC / Professional / Bluedart
+    // =========================================================================
+    const BALLARI_COURIER_ZONES = [
+      {
+        id: "ballari",
+        label: "Ballari Local (PIN 583101–583105)",
+        shortLabel: "Ballari Local",
+        rate: 60,
+        eta: "1–2 Days • Local Private Courier",
+      },
+      {
+        id: "karnataka",
+        label: "Rest of Karnataka (Bengaluru, Mysuru, Hubballi, etc.)",
+        shortLabel: "Karnataka",
+        rate: 90,
+        eta: "2–3 Days • Private Courier",
+      },
+      {
+        id: "south",
+        label: "South India (AP, Telangana, TN, Kerala, Goa, Puducherry)",
+        shortLabel: "South India",
+        rate: 120,
+        eta: "3–4 Days • Private Courier",
+      },
+      {
+        id: "west_metro",
+        label: "West, Central & Metro Cities (MH, GJ, MP, CG, Delhi NCR, WB)",
+        shortLabel: "West / Central / Metros",
+        rate: 150,
+        eta: "4–5 Days • Private Courier",
+      },
+      {
+        id: "north_east_std",
+        label: "North & East India (UP, RJ, PB, HR, UK, HP, BR, JH, Odisha)",
+        shortLabel: "North & East India",
+        rate: 170,
+        eta: "4–6 Days • Private Courier",
+      },
+      {
+        id: "remote",
+        label: "North-East States, J&K, Ladakh & Islands",
+        shortLabel: "North-East / J&K / Islands",
+        rate: 210,
+        eta: "5–7 Days • Air Private Courier",
+      },
+    ];
 
     const DEFAULT_STYLE_LOOKBOOKS = [
       { category: "Kurta Sets", title: "Kurta Sets", tag: "Complete Ensembles", imageUrl: "Kurta Sets.jpg" },
@@ -605,6 +678,7 @@
     const STORE_SYNC_CODE = (safeStorageGet("house_of_akruthi_sync_code_v1") || "HOA-BALLARI-01").trim().toUpperCase();
     const CACHE_KEYS = [
       FAST_CATALOG_CACHE_KEY,
+      "hoa_storefront_fast_catalog_v1",
       "house_of_akruthi_cloud_cache_v3",
       "house_of_akruthi_cloud_cache_v2",
       "house_of_akruthi_cloud_cache_v1",
@@ -625,11 +699,17 @@
     let currentUser = null;
     let lookbookSlideIndex = 0;
 
-    // Glazing loader & performance state
+    // Glazing loader, scroll-as-you-go & performance state
     let isStoreLoading = true;
     let loadingTimeoutId = null;
     let renderRafId = null;
     const preloadedHdUrls = new Set();
+
+    const CATALOG_BATCH_SIZE = 12;
+    let filteredCatalogList = [];
+    let renderedCatalogCount = 0;
+    let catalogScrollObserver = null;
+    let lookbooksRenderedOnce = false;
 
     let storeInfo = {
       storeName: "House of Akruthi",
@@ -671,88 +751,24 @@
       address: "",
       city: "Ballari, Karnataka",
       pincode: "",
+      shippingZone: safeStorageGet("hoa_shipping_zone_v1") || "karnataka",
       utrNumber: "",
     };
 
-    // =========================================================================
-    // DARK MODE TOGGLE & GLOSSY GLAZING LOADER HELPERS
-    // =========================================================================
-    function isDarkMode() {
-      return document.documentElement.classList.contains("dark");
-    }
-
-    function updateDarkModeButtons() {
-      const dark = isDarkMode();
-      const sunSvg = '<svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>';
-      const moonSvg = '<svg class="w-4 h-4 text-burgundy" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>';
-      document.querySelectorAll(".sf-theme-icon").forEach(el => {
-        el.innerHTML = dark ? sunSvg : moonSvg;
-      });
-      document.querySelectorAll(".sf-theme-label").forEach(el => {
-        el.textContent = dark ? "Light" : "Dark";
-      });
-    }
-
-    function toggleDarkMode() {
-      const nextDark = !isDarkMode();
-      document.documentElement.classList.toggle("dark", nextDark);
-      safeStorageSet(DARK_MODE_KEY, nextDark ? "1" : "0");
-      updateDarkModeButtons();
-    }
-
-    function updateGlazeLoadingIndicators() {
-      const bar = document.getElementById("sf-glaze-topbar");
-      const pill = document.getElementById("live-sync-pill");
-      if (bar) bar.classList.toggle("hidden", !isStoreLoading);
-      if (pill) pill.classList.toggle("hidden", !isStoreLoading);
-    }
-
-    function scheduleStorefrontRender() {
-      if (renderRafId) return;
-      renderRafId = requestAnimationFrame(() => {
-        renderRafId = null;
-        renderStorefront();
-      });
-    }
-
-    // Removes the glossy sheen smoothly as soon as each image finishes decoding
-    function markImageLoaded(imgEl) {
-      if (!imgEl) return;
-      imgEl.classList.remove("opacity-0");
-      imgEl.classList.add("opacity-100");
-      const wrap = imgEl.closest(".sf-img-glaze");
-      if (wrap) wrap.classList.add("sf-loaded");
-    }
-
-    // Quietly warms the 1600px HD photo in browser cache when user points at a card
-    function preloadHdImage(encodedUrl) {
-      if (!encodedUrl) return;
-      const url = decodeURIComponent(encodedUrl);
-      if (!url || preloadedHdUrls.has(url) || url.startsWith("data:")) return;
-      preloadedHdUrls.add(url);
-      const pre = new Image();
-      pre.decoding = "async";
-      pre.src = url;
-    }
-
-    function renderGlazeProductSkeletons(count = 6) {
-      return Array.from({ length: count }).map(() => `
-        <div class="sf-glaze-card bg-white rounded-2xl border border-sand/80 overflow-hidden shadow-xs p-3 sm:p-4 space-y-3">
-          <div class="sf-glaze w-full aspect-[3/4]"></div>
-          <div class="space-y-2 pt-1">
-            <div class="sf-glaze h-2.5 w-20"></div>
-            <div class="sf-glaze h-4 w-4/5"></div>
-            <div class="sf-glaze h-4 w-1/2"></div>
-            <div class="flex gap-1.5 pt-1">
-              <div class="sf-glaze h-5 w-7"></div>
-              <div class="sf-glaze h-5 w-7"></div>
-              <div class="sf-glaze h-5 w-7"></div>
-            </div>
-          </div>
-          <div class="sf-glaze h-9 w-full rounded-xl mt-2"></div>
-        </div>
-      `).join("");
-    }
+    // Inject crisp image rendering CSS
+    (function injectFastRenderCss() {
+      if (document.getElementById("sf-fast-perf-css")) return;
+      const st = document.createElement("style");
+      st.id = "sf-fast-perf-css";
+      st.textContent = `
+        .sf-sharp-img {
+          image-rendering: -webkit-optimize-contrast;
+          backface-visibility: hidden;
+          transform: translateZ(0);
+        }
+      `;
+      document.head.appendChild(st);
+    })();
 
     // =========================================================================
     // STORAGE & FORMAT HELPERS
@@ -823,26 +839,190 @@
       setTimeout(() => {
         el.style.opacity = "0";
         setTimeout(() => el.remove(), 250);
-      }, 2500);
+      }, 2600);
     }
 
     function copyTextToClipboard(text, label = "Copied!") {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast(label)).catch(() => fallbackCopy(text, label));
-      } else {
-        fallbackCopy(text, label);
-      }
-    }
-
-    function fallbackCopy(text, label) {
       const ta = document.createElement("textarea");
       ta.value = text;
       ta.style.position = "fixed";
       ta.style.opacity = "0";
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand("copy"); showToast(label); } catch (e) { showToast("Could not copy.", "error"); }
+      try {
+        document.execCommand("copy");
+        showToast(label);
+      } catch (e) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(label)).catch(() => showToast("Could not copy.", "error"));
+        } else {
+          showToast("Could not copy.", "error");
+        }
+      }
       ta.remove();
+    }
+
+    // =========================================================================
+    // LOCATION-BASED PRIVATE COURIER SHIPPING CALCULATOR FROM BALLARI
+    // =========================================================================
+    function getCourierZoneById(zoneId) {
+      return BALLARI_COURIER_ZONES.find(z => z.id === zoneId) || BALLARI_COURIER_ZONES[1];
+    }
+
+    function detectCourierZoneFromPincode(rawPin) {
+      const digits = String(rawPin || "").replace(/\D/g, "");
+      if (digits.length < 3) return null;
+
+      // Ballari city & immediate taluk PINs (583101 - 583105)
+      if (/^58310[1-5]$/.test(digits)) return "ballari";
+      if (digits.startsWith("58310") && digits.length === 5) return "ballari";
+
+      const p2 = parseInt(digits.slice(0, 2), 10);
+      const p3 = parseInt(digits.slice(0, 3), 10);
+
+      // Rest of Karnataka (560xxx - 591xxx)
+      if (p2 >= 56 && p2 <= 59) return "karnataka";
+
+      // Goa (403xxx) & South India (AP 51-53, Telangana 50, TN 60-64, Kerala 67-69, Lakshadweep 682)
+      if (p3 === 403 || (p2 >= 50 && p2 <= 53) || (p2 >= 60 && p2 <= 69)) return "south";
+
+      // North-East States (78-79), J&K & Ladakh (18-19), Andaman & Nicobar (744)
+      if (p2 === 18 || p2 === 19 || p2 === 78 || p2 === 79 || p3 === 744) return "remote";
+
+      // West, Central & Metros (Delhi NCR 11, GJ 36-39, MH 40-44, MP 45-48, CG 49, Kolkata/WB 70-74)
+      if (p2 === 11 || (p2 >= 36 && p2 <= 49) || (p2 >= 70 && p2 <= 74)) return "west_metro";
+
+      // North & East India (HR, PB, HP, UP, UK, RJ, BR, JH, Odisha)
+      return "north_east_std";
+    }
+
+    function setShippingZone(zoneId) {
+      const zone = getCourierZoneById(zoneId);
+      checkoutForm.shippingZone = zone.id;
+      safeStorageSet("hoa_shipping_zone_v1", zone.id);
+      activeCheckoutOrderRef = "";
+      renderFullCartPage();
+      renderBagDrawer();
+    }
+
+    function handleShippingPincodeInput(val) {
+      const cleaned = String(val || "").replace(/[^0-9]/g, "").slice(0, 6);
+      checkoutForm.pincode = cleaned;
+      if (cleaned.length === 6) {
+        const detected = detectCourierZoneFromPincode(cleaned);
+        if (detected && detected !== checkoutForm.shippingZone) {
+          checkoutForm.shippingZone = detected;
+          safeStorageSet("hoa_shipping_zone_v1", detected);
+          activeCheckoutOrderRef = "";
+          const zone = getCourierZoneById(detected);
+          showToast(`Courier zone detected: ${zone.shortLabel} (${formatINR(zone.rate)} below ₹3,999)`);
+          renderFullCartPage();
+          return;
+        }
+      }
+      // Update summary live without losing input focus
+      updateCheckoutTotalsLive();
+    }
+
+    function getSelectedCartTotals() {
+      const selectedItems = shoppingBag.filter(b => b.selected !== false);
+      const totalSelectedUnits = selectedItems.reduce((s, b) => s + b.qty, 0);
+      const subtotal = Math.round(selectedItems.reduce((s, b) => s + b.price * b.qty, 0) * 100) / 100;
+      const qualifiesFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
+      const amountNeededForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+      const progressPct = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
+
+      const zone = getCourierZoneById(checkoutForm.shippingZone);
+      const shippingCharge = (selectedItems.length === 0 || qualifiesFreeShipping) ? 0 : zone.rate;
+      const grandTotal = Math.round((subtotal + shippingCharge) * 100) / 100;
+
+      return {
+        selectedItems,
+        totalSelectedUnits,
+        subtotal,
+        qualifiesFreeShipping,
+        amountNeededForFreeShipping,
+        progressPct,
+        shippingZone: zone,
+        shippingCharge,
+        grandTotal,
+      };
+    }
+
+    function updateCheckoutTotalsLive() {
+      const totals = getSelectedCartTotals();
+      const shipEl = document.getElementById("chk-summary-shipping");
+      const totalEl = document.getElementById("chk-summary-grandtotal");
+      if (shipEl) shipEl.textContent = totals.shippingCharge === 0 ? "FREE" : formatINR(totals.shippingCharge);
+      if (totalEl) totalEl.textContent = formatINRTwoDec(totals.grandTotal);
+    }
+
+    // =========================================================================
+    // DARK MODE TOGGLE & GLAZING LOADER HELPERS
+    // =========================================================================
+    function isDarkMode() {
+      return document.documentElement.classList.contains("dark");
+    }
+
+    function updateDarkModeButtons() {
+      const dark = isDarkMode();
+      const sunSvg = '<svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>';
+      const moonSvg = '<svg class="w-4 h-4 text-burgundy" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>';
+      document.querySelectorAll(".sf-theme-icon").forEach(el => {
+        el.innerHTML = dark ? sunSvg : moonSvg;
+      });
+      document.querySelectorAll(".sf-theme-label").forEach(el => {
+        el.textContent = dark ? "Light" : "Dark";
+      });
+    }
+
+    function toggleDarkMode() {
+      const nextDark = !isDarkMode();
+      document.documentElement.classList.toggle("dark", nextDark);
+      safeStorageSet(DARK_MODE_KEY, nextDark ? "1" : "0");
+      updateDarkModeButtons();
+    }
+
+    function updateGlazeLoadingIndicators() {
+      const bar = document.getElementById("sf-glaze-topbar");
+      const pill = document.getElementById("live-sync-pill");
+      if (bar) bar.classList.toggle("hidden", !isStoreLoading);
+      if (pill) pill.classList.toggle("hidden", !isStoreLoading);
+    }
+
+    function scheduleStorefrontRender() {
+      if (renderRafId) return;
+      renderRafId = requestAnimationFrame(() => {
+        renderRafId = null;
+        renderStorefront();
+      });
+    }
+
+    function markImageLoaded(imgEl) {
+      if (!imgEl) return;
+      imgEl.classList.remove("opacity-0");
+      imgEl.classList.add("opacity-100");
+      const wrap = imgEl.closest(".sf-img-glaze");
+      if (wrap) wrap.classList.add("sf-loaded");
+    }
+
+    function hydrateLoadedImages(rootEl) {
+      if (!rootEl) return;
+      rootEl.querySelectorAll("img.opacity-0").forEach(img => {
+        if (img.complete && img.naturalWidth > 0) {
+          markImageLoaded(img);
+        }
+      });
+    }
+
+    function preloadHdImage(encodedUrl) {
+      if (!encodedUrl) return;
+      const url = decodeURIComponent(encodedUrl);
+      if (!url || preloadedHdUrls.has(url) || url.startsWith("data:")) return;
+      preloadedHdUrls.add(url);
+      const pre = new Image();
+      pre.decoding = "async";
+      pre.src = url;
     }
 
     function generateOrderReferenceNumber() {
@@ -862,19 +1042,51 @@
     }
 
     // =========================================================================
-    // LOOKBOOK CAROUSEL (WITH GLOSSY GLAZE ON IMAGE DECODE)
+    // LOOKBOOK CAROUSEL (NO RELOAD FLASH ON FILTER CLICKS)
     // =========================================================================
-    function renderLookbookCarousel() {
+    function updateLookbookActiveState() {
       const track = document.getElementById("lookbook-carousel");
       const dots = document.getElementById("lookbook-dots");
+      if (track) {
+        Array.from(track.children).forEach((card, idx) => {
+          const slide = styleLookbooks[idx];
+          if (!slide) return;
+          const isActive = selectedCategory === slide.category;
+          card.classList.toggle("border-burgundy", isActive);
+          card.classList.toggle("ring-2", isActive);
+          card.classList.toggle("ring-burgundy/30", isActive);
+          card.classList.toggle("border-sand", !isActive);
+        });
+      }
+      if (dots) {
+        dots.innerHTML = styleLookbooks.map((_, idx) => `
+          <button
+            type="button"
+            onclick="goToLookbookSlide(${idx})"
+            aria-label="Slide ${idx + 1}"
+            class="h-2 rounded-full transition-all ${lookbookSlideIndex === idx ? 'w-6 bg-burgundy' : 'w-2 bg-sand'}"
+          ></button>
+        `).join("");
+      }
+    }
+
+    function renderLookbookCarousel(forceRebuild = false) {
+      const track = document.getElementById("lookbook-carousel");
       if (!track) return;
+
+      if (lookbooksRenderedOnce && !forceRebuild && track.children.length === styleLookbooks.length) {
+        updateLookbookActiveState();
+        return;
+      }
 
       track.innerHTML = styleLookbooks.map((slide, idx) => {
         const isActive = selectedCategory === slide.category;
         const imgSrc = slide.imageUrl && (slide.imageUrl.startsWith("http") || slide.imageUrl.startsWith("data:"))
           ? slide.imageUrl
           : encodeURI(slide.imageUrl || "");
-        const loadAttrs = idx < 2 ? 'loading="eager" fetchpriority="high" decoding="async"' : 'loading="lazy" decoding="async"';
+        const loadAttrs = idx === 0
+          ? 'loading="eager" fetchpriority="high" decoding="async"'
+          : 'loading="lazy" decoding="async"';
 
         return `
           <div
@@ -886,7 +1098,7 @@
               ${loadAttrs}
               alt="${escapeHtml(slide.title)}"
               onload="markImageLoaded(this)"
-              class="w-full h-full object-cover opacity-0 group-hover:scale-105 transition-all duration-500"
+              class="sf-sharp-img w-full h-full object-cover opacity-0 group-hover:scale-105 transition-all duration-500"
               onerror="markImageLoaded(this); this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
             />
             <div class="hidden w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-blush to-alabaster">
@@ -904,16 +1116,9 @@
         `;
       }).join("");
 
-      if (dots) {
-        dots.innerHTML = styleLookbooks.map((_, idx) => `
-          <button
-            type="button"
-            onclick="goToLookbookSlide(${idx})"
-            aria-label="Slide ${idx + 1}"
-            class="h-2 rounded-full transition-all ${lookbookSlideIndex === idx ? 'w-6 bg-burgundy' : 'w-2 bg-sand'}"
-          ></button>
-        `).join("");
-      }
+      lookbooksRenderedOnce = true;
+      hydrateLoadedImages(track);
+      updateLookbookActiveState();
     }
 
     function goToLookbookSlide(idx) {
@@ -924,7 +1129,7 @@
         const card = track.children[lookbookSlideIndex];
         if (card) track.scrollTo({ left: card.offsetLeft - track.offsetLeft, behavior: "smooth" });
       }
-      renderLookbookCarousel();
+      updateLookbookActiveState();
     }
 
     function scrollLookbook(dir) {
@@ -932,8 +1137,61 @@
     }
 
     // =========================================================================
-    // INVENTORY SANITIZATION (SUPPORTS FAST 320px thumbUrl + 1600px HD imageUrl)
+    // INSTANT FIRST-TIME VISITOR FAST-BOOT PARSER + LIVE FIRESTORE SYNC
     // =========================================================================
+    function decodeFirestoreRestValue(v) {
+      if (!v || typeof v !== "object") return null;
+      if ("stringValue" in v) return v.stringValue;
+      if ("integerValue" in v) return Number(v.integerValue);
+      if ("doubleValue" in v) return Number(v.doubleValue);
+      if ("booleanValue" in v) return Boolean(v.booleanValue);
+      if ("nullValue" in v) return null;
+      if ("arrayValue" in v) return (v.arrayValue.values || []).map(decodeFirestoreRestValue);
+      if ("mapValue" in v) {
+        const out = {};
+        const fields = v.mapValue.fields || {};
+        for (const k of Object.keys(fields)) out[k] = decodeFirestoreRestValue(fields[k]);
+        return out;
+      }
+      return null;
+    }
+
+    async function hydrateFromFastBootRestSnapshot() {
+      try {
+        const restDoc = await window.__hoaFastBootPromise;
+        if (!restDoc || !restDoc.fields) return false;
+        const decoded = decodeFirestoreRestValue({ mapValue: { fields: restDoc.fields } });
+        if (!decoded) return false;
+
+        if (decoded.settings) {
+          storeInfo = {
+            ...storeInfo,
+            ...decoded.settings,
+            upiId: (decoded.settings.upiId || OFFICIAL_UPI_ID).trim(),
+            upiPayeeName: OFFICIAL_UPI_PAYEE,
+          };
+          if (Array.isArray(decoded.settings.lookbookSlides) && decoded.settings.lookbookSlides.length > 0) {
+            styleLookbooks = DEFAULT_STYLE_LOOKBOOKS.map(def => {
+              const match = decoded.settings.lookbookSlides.find(s => s && s.category === def.category);
+              return match ? { ...def, ...match } : { ...def };
+            });
+            safeStorageSet("hoa_synced_lookbooks_v1", JSON.stringify(styleLookbooks));
+            renderLookbookCarousel(true);
+          }
+          applyStoreBranding();
+        }
+
+        if (Array.isArray(decoded.items) && decoded.items.length > 0 && rawInventory.length === 0) {
+          rawInventory = decoded.items.map(it => sanitizePublicInventoryItem(it.id, it));
+          buildGroupedCatalog();
+          saveFastStorefrontCache();
+          finishInitialLoading(false);
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
     function parseSizeAndColor(item) {
       let size = (item.size || "").trim();
       let color = (item.color || "").trim();
@@ -1013,7 +1271,6 @@
       groupedProducts = Array.from(map.values());
     }
 
-    // Fallback boutique catalog only if offline / cloud fails with zero items
     const SAMPLE_BOUTIQUE_ITEMS = [
       { id: "sample_1", name: "Rose Chanderi Embroidered Kurta", category: "Kurtas", sellingPrice: 1800, gstRate: 5, size: "M", color: "Blush Pink", stock: 6, imageUrl: "", thumbUrl: "", createdAt: 1733500001000 },
       { id: "sample_2", name: "Rose Chanderi Embroidered Kurta", category: "Kurtas", sellingPrice: 1800, gstRate: 5, size: "L", color: "Blush Pink", stock: 4, imageUrl: "", thumbUrl: "", createdAt: 1733500001000 },
@@ -1026,7 +1283,6 @@
 
     function saveFastStorefrontCache() {
       try {
-        // Keep lightweight URL-based thumbs & HD links in localStorage for instant repeat paint
         const lightInv = rawInventory.map(it => ({
           ...it,
           imageUrl: (it.imageUrl && it.imageUrl.startsWith("data:") && it.imageUrl.length > 40000) ? "" : it.imageUrl,
@@ -1087,14 +1343,12 @@
               });
             }
           }
-          // Real cached stock exists — show immediately without glazing delay
           isStoreLoading = false;
           applyStoreBranding();
           buildGroupedCatalog();
           return true;
         }
       }
-      // Keep glossy glazing loader active while real cloud inventory fetches
       isStoreLoading = true;
       return false;
     }
@@ -1103,8 +1357,6 @@
       try {
         const app = initializeApp(FIREBASE_CONFIG);
         auth = getAuth(app);
-
-        // Enable Firestore IndexedDB persistence for instant repeat visits
         try {
           db = initializeFirestore(app, {
             localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
@@ -1133,15 +1385,13 @@
                   return match ? { ...def, ...match } : { ...def };
                 });
                 safeStorageSet("hoa_synced_lookbooks_v1", JSON.stringify(styleLookbooks));
-                renderLookbookCarousel();
+                renderLookbookCarousel(true);
               }
               applyStoreBranding();
               saveFastStorefrontCache();
             }
           },
-          (err) => {
-            console.info("Store settings sync skipped:", err.code || err.message);
-          }
+          (err) => console.info("Store settings sync skipped:", err.code || err.message)
         );
 
         onSnapshot(
@@ -1155,7 +1405,6 @@
               saveFastStorefrontCache();
               finishInitialLoading(false);
             } else if (!snap.metadata.fromCache) {
-              // Confirmed empty from server
               finishInitialLoading(true);
             }
           },
@@ -1191,7 +1440,7 @@
     }
 
     // =========================================================================
-    // FILTERS, SEARCH, WISHLIST & CART LOGIC
+    // FILTERS, SEARCH, WISHLIST & CART ACTIONS
     // =========================================================================
     function selectCategory(cat) {
       selectedCategory = cat;
@@ -1253,16 +1502,6 @@
       safeStorageSet("hoa_customer_bag", JSON.stringify(shoppingBag));
       safeStorageSet("hoa_customer_saved", JSON.stringify(savedForLater));
       updateHeaderBadges();
-    }
-
-    function getSelectedCartTotals() {
-      const selectedItems = shoppingBag.filter(b => b.selected !== false);
-      const totalSelectedUnits = selectedItems.reduce((s, b) => s + b.qty, 0);
-      const subtotal = selectedItems.reduce((s, b) => s + b.price * b.qty, 0);
-      const qualifiesFreeShipping = subtotal >= FREE_SHIPPING_THRESHOLD;
-      const amountNeededForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-      const progressPct = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
-      return { selectedItems, totalSelectedUnits, subtotal, qualifiesFreeShipping, amountNeededForFreeShipping, progressPct };
     }
 
     function addVariantToBag(variantId, openDrawerAfter = true) {
@@ -1347,26 +1586,10 @@
       if (idx === -1) return;
       const [item] = savedForLater.splice(idx, 1);
       const liveItem = rawInventory.find(i => i.id === variantId);
-      if (!liveItem || liveItem.stock <= 0) {
-        showToast("Sorry, this item is currently out of stock.", "error");
-        saveBagStorage();
-        renderFullCartPage();
-        return;
-      }
+      if (!liveItem || liveItem.stock <= 0) { showToast("Sorry, this item is currently out of stock.", "error"); saveBagStorage(); renderFullCartPage(); return; }
       const existing = shoppingBag.find(b => b.variantId === variantId);
-      if (existing) {
-        existing.qty = Math.min(liveItem.stock, existing.qty + item.qty);
-        existing.selected = true;
-      } else {
-        shoppingBag.unshift({
-          ...item,
-          qty: Math.min(liveItem.stock, item.qty || 1),
-          price: liveItem.customerPrice,
-          imageUrl: liveItem.imageUrl || item.imageUrl,
-          thumbUrl: liveItem.thumbUrl || item.thumbUrl || "",
-          selected: true,
-        });
-      }
+      if (existing) { existing.qty = Math.min(liveItem.stock, existing.qty + item.qty); existing.selected = true; }
+      else shoppingBag.unshift({ ...item, qty: Math.min(liveItem.stock, item.qty || 1), price: liveItem.customerPrice, selected: true });
       activeCheckoutOrderRef = "";
       saveBagStorage();
       renderBagDrawer();
@@ -1414,17 +1637,18 @@
       renderFullCartPage();
     }
 
-    function syncCheckoutField(field, value) { checkoutForm[field] = value; }
+    function syncCheckoutField(field, value) {
+      checkoutForm[field] = value;
+    }
 
     // =========================================================================
-    // UPI CHECKOUT & ATOMIC FIRESTORE STOCK DEDUCTION
+    // COMPLETE UPI CHECKOUT (INCLUDES BALLARI PRIVATE COURIER SHIPPING)
     // =========================================================================
     async function completeUpiCheckoutAndPlaceOrder(event) {
       event.preventDefault();
       const totals = getSelectedCartTotals();
       if (totals.selectedItems.length === 0) { showToast("Please select at least one item in your cart.", "error"); return; }
 
-      // Validate live stock & refresh prices from latest inventory
       let cartUpdated = false;
       for (const bagItem of totals.selectedItems) {
         const liveInv = rawInventory.find(i => i.id === bagItem.variantId);
@@ -1456,9 +1680,18 @@
       const utrNumber = (document.getElementById("chk-utr")?.value || checkoutForm.utrNumber).trim().toUpperCase();
 
       if (!name || !phone || !address || !city || !pincode) { showToast("Please enter your Name, Mobile Number, and full Delivery Address.", "error"); return; }
+      if (!/^\d{6}$/.test(pincode)) { showToast("Please enter a valid 6-digit Indian PIN code.", "error"); return; }
       if (!utrNumber || utrNumber.length < 6) { showToast("Please enter your valid UPI Transaction ID / UTR Number after paying.", "error"); return; }
 
+      const detectedZone = detectCourierZoneFromPincode(pincode);
+      if (detectedZone) {
+        checkoutForm.shippingZone = detectedZone;
+        safeStorageSet("hoa_shipping_zone_v1", detectedZone);
+      }
+
+      const finalTotals = getSelectedCartTotals();
       checkoutForm = { ...checkoutForm, name, phone, address, city, pincode, utrNumber };
+
       const btn = document.getElementById("btn-place-upi-order");
       if (btn) { btn.disabled = true; btn.textContent = "Placing Order & Updating Stock..."; }
 
@@ -1468,10 +1701,10 @@
 
         let subtotalExclGst = 0;
         let totalGst = 0;
-        let grandTotal = 0;
+        let itemsGrandTotal = 0;
         const orderItems = [];
 
-        for (const bagItem of totals.selectedItems) {
+        for (const bagItem of finalTotals.selectedItems) {
           const liveInv = rawInventory.find(i => i.id === bagItem.variantId);
           const unitInclGst = Number(bagItem.price) || 0;
           const gstRate = liveInv ? Number(liveInv.gstRate) : (Number(bagItem.gstRate) || 5);
@@ -1486,7 +1719,7 @@
 
           subtotalExclGst += lineTaxable;
           totalGst += lineGst;
-          grandTotal += lineTotal;
+          itemsGrandTotal += lineTotal;
 
           const variantStr = [bagItem.size, bagItem.color].filter(Boolean).join(" / ");
           orderItems.push({
@@ -1507,7 +1740,9 @@
           });
         }
 
-        const activeUpiId = (storeInfo.upiId || OFFICIAL_UPI_ID).trim();
+        const shippingCharge = finalTotals.shippingCharge;
+        const grandTotalWithShipping = Math.round((itemsGrandTotal + shippingCharge) * 100) / 100;
+
         const onlineOrder = {
           id: orderId,
           orderNumber,
@@ -1515,7 +1750,8 @@
           customerName: name,
           customerPhone: phone,
           customerAddress: `${address}, ${city} - ${pincode}`,
-          upiIdPaidTo: activeUpiId,
+          customerPincode: pincode,
+          upiIdPaidTo: (storeInfo.upiId || OFFICIAL_UPI_ID).trim(),
           upiPayeeName: storeInfo.upiPayeeName || OFFICIAL_UPI_PAYEE,
           utrNumber,
           status: "Pending Payment Verification",
@@ -1523,9 +1759,15 @@
           generatedBillId: "",
           generatedInvoiceNumber: "",
           items: orderItems,
+          itemsSubtotal: Math.round(itemsGrandTotal * 100) / 100,
+          shippingCharge: shippingCharge,
+          shippingZone: finalTotals.shippingZone.id,
+          shippingZoneLabel: shippingCharge === 0
+            ? "FREE Shipping (Order ≥ ₹3,999)"
+            : `${finalTotals.shippingZone.shortLabel} • ${finalTotals.shippingZone.eta}`,
           subtotalExclGst: Math.round(subtotalExclGst * 100) / 100,
           totalGst: Math.round(totalGst * 100) / 100,
-          grandTotal: Math.round(grandTotal * 100) / 100,
+          grandTotal: grandTotalWithShipping,
         };
 
         if (db) {
@@ -1533,7 +1775,7 @@
             if (!currentUser && auth) { const cred = await signInAnonymously(auth); currentUser = cred.user; }
             await runTransaction(db, async (tx) => {
               const invSnaps = [];
-              for (const bagItem of totals.selectedItems) {
+              for (const bagItem of finalTotals.selectedItems) {
                 const ref = doc(db, "hoa_stores", STORE_SYNC_CODE, "inventory", bagItem.variantId);
                 const snap = await tx.get(ref);
                 invSnaps.push({ ref, snap, qty: bagItem.qty });
@@ -1551,19 +1793,18 @@
           }
         }
 
-        totals.selectedItems.forEach(bagItem => {
+        finalTotals.selectedItems.forEach(bagItem => {
           const liveInv = rawInventory.find(i => i.id === bagItem.variantId);
           if (liveInv) liveInv.stock = Math.max(0, Number(liveInv.stock) - bagItem.qty);
         });
         buildGroupedCatalog();
-        saveFastStorefrontCache();
         renderCatalogSection();
 
         const pendingQueue = parseJsonSafe(safeStorageGet("hoa_pending_online_orders"), []);
         pendingQueue.unshift(onlineOrder);
         safeStorageSet("hoa_pending_online_orders", JSON.stringify(pendingQueue));
 
-        const checkedIds = new Set(totals.selectedItems.map(i => i.variantId));
+        const checkedIds = new Set(finalTotals.selectedItems.map(i => i.variantId));
         shoppingBag = shoppingBag.filter(b => !checkedIds.has(b.variantId));
         activeCheckoutOrderRef = "";
         saveBagStorage();
@@ -1581,7 +1822,7 @@
     }
 
     // =========================================================================
-    // MINI-BAG DRAWER & FULL-SCREEN CART / CHECKOUT RENDERERS
+    // MINI-BAG DRAWER & FULL-SCREEN CART / CHECKOUT RENDERING
     // =========================================================================
     function renderBagDrawer() {
       const itemsEl = document.getElementById("bag-drawer-items");
@@ -1612,11 +1853,11 @@
           </div>
         </div>
         ${shoppingBag.map(b => {
-          const thumbSrc = b.thumbUrl || b.imageUrl || "";
+          const imgSrc = b.thumbUrl || b.imageUrl || "";
           return `
             <div class="p-3 rounded-2xl border border-sand bg-white flex gap-3 items-center">
               <div class="w-16 h-20 rounded-xl bg-alabaster border border-sand overflow-hidden shrink-0 flex items-center justify-center p-1">
-                ${thumbSrc ? `<img src="${thumbSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="w-full h-full object-contain" />` : `<span class="text-[10px] font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
+                ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="sf-sharp-img w-full h-full object-contain" />` : `<span class="text-[10px] font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
               </div>
               <div class="flex-1 min-w-0">
                 <p class="text-xs font-bold text-charcoal truncate">${escapeHtml(b.name)}</p>
@@ -1637,12 +1878,22 @@
       `;
 
       footerEl.innerHTML = `
-        <div class="flex justify-between items-center text-sm font-bold text-charcoal">
-          <span>Subtotal (${totals.totalSelectedUnits} selected):</span>
-          <span class="text-burgundy text-base">${formatINR(totals.subtotal)}</span>
+        <div class="space-y-1 text-xs">
+          <div class="flex justify-between items-center text-muted">
+            <span>Items Subtotal (${totals.totalSelectedUnits} selected)</span>
+            <span class="font-semibold text-charcoal">${formatINR(totals.subtotal)}</span>
+          </div>
+          <div class="flex justify-between items-center text-muted">
+            <span>Courier Shipping (${escapeHtml(totals.shippingZone.shortLabel)})</span>
+            <span class="${totals.shippingCharge === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">${totals.shippingCharge === 0 ? 'FREE' : formatINR(totals.shippingCharge)}</span>
+          </div>
+          <div class="flex justify-between items-center pt-1.5 border-t border-sand text-sm font-bold text-charcoal">
+            <span>Estimated Total:</span>
+            <span class="text-burgundy text-base">${formatINR(totals.grandTotal)}</span>
+          </div>
         </div>
         <button type="button" onclick="openFullCartPage(true, 'checkout')" class="w-full py-3 rounded-full bg-burgundy text-white text-xs sm:text-sm font-bold hover:bg-burgundy-dark transition shadow-md">
-          Proceed to UPI Checkout (${totals.totalSelectedUnits} ${totals.totalSelectedUnits === 1 ? "item" : "items"})
+          Proceed to UPI Checkout (${formatINR(totals.grandTotal)})
         </button>
         <button type="button" onclick="openFullCartPage(true, 'cart')" class="w-full py-2.5 rounded-full border border-sand bg-white text-charcoal text-xs font-semibold hover:bg-alabaster transition">
           Go to Full Cart
@@ -1661,8 +1912,11 @@
       const totals = getSelectedCartTotals();
       const allSelected = shoppingBag.length > 0 && shoppingBag.every(b => b.selected !== false);
 
+      // Step 3: Order Confirmed
       if (cartStep === "success" && placedOnlineOrder) {
         const ord = placedOnlineOrder;
+        const shipAmt = Number(ord.shippingCharge) || 0;
+        const itemsSub = Number(ord.itemsSubtotal) || (Number(ord.grandTotal) - shipAmt);
         container.innerHTML = `
           <div class="max-w-2xl mx-auto space-y-5">
             <div class="bg-white rounded-3xl border border-sand p-6 sm:p-8 shadow-sm text-center space-y-4">
@@ -1670,7 +1924,7 @@
               <span class="inline-block px-3.5 py-1 rounded-full bg-blush text-burgundy text-xs font-bold uppercase tracking-wider">Order Confirmed &amp; Stock Reserved</span>
               <h3 class="font-serif text-2xl sm:text-3xl font-bold text-burgundy">Order Number: #${escapeHtml(ord.orderNumber)}</h3>
               <p class="text-xs sm:text-sm text-muted max-w-lg mx-auto">
-                Thank you, <strong class="text-charcoal">${escapeHtml(ord.customerName)}</strong>! UTR <strong class="text-charcoal">${escapeHtml(ord.utrNumber)}</strong> recorded.
+                Thank you, <strong class="text-charcoal">${escapeHtml(ord.customerName)}</strong>! UTR <strong class="text-charcoal">${escapeHtml(ord.utrNumber)}</strong> recorded. Your parcel will be dispatched from Ballari via private courier.
               </p>
               <div class="p-4 rounded-2xl border border-sand bg-white text-left text-xs space-y-2 max-w-lg mx-auto">
                 <div class="flex justify-between border-b border-sand pb-2">
@@ -1681,13 +1935,22 @@
                   <span class="text-muted">UTR / Reference #</span>
                   <strong class="text-charcoal">${escapeHtml(ord.utrNumber)}</strong>
                 </div>
+                <div class="flex justify-between">
+                  <span class="text-muted">Items Subtotal (Incl. GST)</span>
+                  <span class="font-semibold text-charcoal">${formatINRTwoDec(itemsSub)}</span>
+                </div>
+                <div class="flex justify-between border-b border-sand pb-2">
+                  <span class="text-muted">Private Courier Shipping</span>
+                  <span class="${shipAmt === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">${shipAmt === 0 ? 'FREE' : formatINRTwoDec(shipAmt)}</span>
+                </div>
                 <div class="flex justify-between pt-1 text-sm font-bold text-burgundy">
-                  <span>Total Paid (Incl. GST)</span>
+                  <span>Total Paid</span>
                   <span>${formatINRTwoDec(ord.grandTotal)}</span>
                 </div>
                 <div class="pt-1 text-[11px] text-muted">
                   <strong>Delivery Address:</strong> ${escapeHtml(ord.customerAddress)}
                 </div>
+                ${ord.shippingZoneLabel ? `<div class="text-[11px] text-muted"><strong>Courier Service:</strong> ${escapeHtml(ord.shippingZoneLabel)}</div>` : ""}
               </div>
               <button type="button" onclick="openFullCartPage(false)" class="px-6 py-3 rounded-full bg-burgundy text-white text-xs sm:text-sm font-bold hover:bg-burgundy-dark transition shadow-md">
                 Continue Shopping
@@ -1698,16 +1961,17 @@
         return;
       }
 
+      // Step 2: Delivery Address & UPI QR Payment
       if (cartStep === "checkout") {
         if (!activeCheckoutOrderRef) activeCheckoutOrderRef = generateOrderReferenceNumber();
-        const upi = buildMerchantUpiPayload(totals.subtotal, activeCheckoutOrderRef);
+        const upi = buildMerchantUpiPayload(totals.grandTotal, activeCheckoutOrderRef);
 
         container.innerHTML = `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div class="lg:col-span-8 space-y-5">
               <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
                 <div class="flex items-center justify-between border-b border-sand pb-3">
-                  <h3 class="font-serif text-lg font-bold text-burgundy">1. Delivery Address</h3>
+                  <h3 class="font-serif text-lg font-bold text-burgundy">1. Delivery Address &amp; Private Courier Location</h3>
                   <button type="button" onclick="setCartStep('cart')" class="text-xs font-semibold text-burgundy hover:underline">← Back to Cart</button>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -1728,8 +1992,23 @@
                     <input id="chk-city" type="text" required value="${escapeHtml(checkoutForm.city)}" oninput="syncCheckoutField('city', this.value)" placeholder="Ballari, Karnataka" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 focus:outline-none focus:border-burgundy" />
                   </div>
                   <div>
-                    <label class="block font-semibold text-charcoal mb-1">PIN Code *</label>
-                    <input id="chk-pincode" type="text" required value="${escapeHtml(checkoutForm.pincode)}" oninput="syncCheckoutField('pincode', this.value)" placeholder="583103" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 focus:outline-none focus:border-burgundy" />
+                    <label class="block font-semibold text-charcoal mb-1">6-Digit PIN Code (Auto-Calculates Courier Rate) *</label>
+                    <input id="chk-pincode" type="text" inputmode="numeric" maxlength="6" required value="${escapeHtml(checkoutForm.pincode)}" oninput="handleShippingPincodeInput(this.value)" placeholder="e.g., 583103" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 font-semibold focus:outline-none focus:border-burgundy" />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block font-semibold text-charcoal mb-1">Delivery Zone (Private Courier from Ballari)</label>
+                    <select onchange="setShippingZone(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 font-semibold text-charcoal focus:outline-none focus:border-burgundy">
+                      ${BALLARI_COURIER_ZONES.map(z => `
+                        <option value="${z.id}" ${totals.shippingZone.id === z.id ? 'selected' : ''}>
+                          ${escapeHtml(z.label)} — ${totals.qualifiesFreeShipping ? 'FREE (Order ≥ ₹3,999)' : formatINR(z.rate)}
+                        </option>
+                      `).join("")}
+                    </select>
+                    <p class="text-[11px] text-muted mt-1">
+                      ${totals.qualifiesFreeShipping
+                        ? '🎉 Free Private Courier shipping unlocked (Order ₹3,999 & above)!'
+                        : `Selected: <strong>${escapeHtml(totals.shippingZone.shortLabel)}</strong> • ${escapeHtml(totals.shippingZone.eta)} • Charge: <strong class="text-burgundy">${formatINR(totals.shippingCharge)}</strong>`}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1740,7 +2019,6 @@
                 </div>
 
                 <div class="p-4 sm:p-5 rounded-2xl bg-alabaster border border-sand flex flex-col sm:flex-row items-center gap-5">
-                  <!-- sf-qr-safe-white keeps QR background pure white in Dark Mode for instant scanning -->
                   <div class="sf-qr-safe-white p-3 bg-white rounded-2xl border border-sand shadow-sm shrink-0">
                     <img
                       src="${upi.qrImageUrl}"
@@ -1750,10 +2028,17 @@
                   </div>
 
                   <div class="flex-1 space-y-3 text-xs w-full">
-                    <p class="text-sm font-bold text-charcoal">Amount Payable: <span class="text-burgundy text-lg">${formatINRTwoDec(totals.subtotal)}</span></p>
+                    <div>
+                      <p class="text-sm font-bold text-charcoal">
+                        Total Payable (Incl. Shipping): <span class="text-burgundy text-lg">${formatINRTwoDec(totals.grandTotal)}</span>
+                      </p>
+                      <p class="text-[11px] text-muted mt-0.5">
+                        Items: ${formatINR(totals.subtotal)} + Courier (${escapeHtml(totals.shippingZone.shortLabel)}): ${totals.shippingCharge === 0 ? 'FREE' : formatINR(totals.shippingCharge)}
+                      </p>
+                    </div>
                     <div class="flex flex-wrap gap-2">
                       <button type="button" onclick="copyTextToClipboard('${escapeHtml(upi.pa)}', 'UPI ID copied!')" class="px-3.5 py-2 rounded-xl border border-sand bg-white font-semibold text-charcoal hover:bg-blush transition">
-                        Copy UPI ID
+                        Copy UPI ID (${escapeHtml(upi.pa)})
                       </button>
                       <a href="${upi.upiUrl}" class="px-4 py-2 rounded-xl bg-burgundy text-white font-semibold hover:bg-burgundy-dark transition shadow-sm">
                         Open UPI App ↗
@@ -1781,7 +2066,7 @@
                   id="btn-place-upi-order"
                   class="w-full py-3.5 rounded-full bg-burgundy text-white text-xs sm:text-sm font-bold hover:bg-burgundy-dark transition shadow-md"
                 >
-                  Confirm Payment &amp; Place Order (${formatINRTwoDec(totals.subtotal)})
+                  Confirm Payment &amp; Place Order (${formatINRTwoDec(totals.grandTotal)})
                 </button>
               </form>
             </div>
@@ -1798,12 +2083,17 @@
               </div>
               <div class="border-t border-sand pt-2.5 space-y-1.5">
                 <div class="flex justify-between text-muted">
-                  <span>Shipping</span>
-                  <span class="${totals.qualifiesFreeShipping ? 'text-emerald-700 font-semibold' : ''}">${totals.qualifiesFreeShipping ? 'FREE' : 'Calculated by location'}</span>
+                  <span>Items Subtotal (Incl. GST)</span>
+                  <span class="font-semibold text-charcoal">${formatINR(totals.subtotal)}</span>
                 </div>
+                <div class="flex justify-between text-muted">
+                  <span>Private Courier (${escapeHtml(totals.shippingZone.shortLabel)})</span>
+                  <span id="chk-summary-shipping" class="${totals.shippingCharge === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">${totals.shippingCharge === 0 ? 'FREE' : formatINR(totals.shippingCharge)}</span>
+                </div>
+                <div class="text-[10px] text-muted">${escapeHtml(totals.shippingZone.eta)} • Dispatched from Ballari</div>
                 <div class="flex justify-between pt-2 border-t border-sand text-base font-bold text-burgundy">
                   <span>Order Total</span>
-                  <span>${formatINR(totals.subtotal)}</span>
+                  <span id="chk-summary-grandtotal">${formatINRTwoDec(totals.grandTotal)}</span>
                 </div>
               </div>
             </div>
@@ -1812,6 +2102,7 @@
         return;
       }
 
+      // Step 1: Full Shopping Cart with Location Shipping Estimator
       container.innerHTML = `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div class="lg:col-span-8 space-y-6">
@@ -1829,19 +2120,19 @@
                 : `<div class="divide-y divide-sand">
                     ${shoppingBag.map(b => {
                       const isChecked = b.selected !== false;
-                      const thumbSrc = b.thumbUrl || b.imageUrl || "";
+                      const imgSrc = b.thumbUrl || b.imageUrl || "";
                       return `
                         <div class="py-5 flex gap-3 sm:gap-4 items-start ${isChecked ? '' : 'opacity-65'}">
                           <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleBagItemSelect('${b.variantId}')" class="mt-2 w-4 h-4 accent-burgundy rounded cursor-pointer shrink-0" />
                           <div class="w-20 h-28 sm:w-28 sm:h-36 rounded-xl bg-alabaster border border-sand overflow-hidden shrink-0 flex items-center justify-center p-1.5">
-                            ${thumbSrc ? `<img src="${thumbSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
+                            ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(b.name)}" class="sf-sharp-img w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(b.category.slice(0, 2))}</span>`}
                           </div>
                           <div class="flex-1 min-w-0 space-y-1.5">
                             <div class="flex items-start justify-between gap-2">
                               <h4 class="font-semibold text-sm sm:text-base text-charcoal leading-snug">${escapeHtml(b.name)}</h4>
                               <p class="font-bold text-sm sm:text-base text-charcoal shrink-0">${formatINR(b.price)}</p>
                             </div>
-                            <p class="text-[11px] font-semibold text-emerald-700">In Stock • Ready to Dispatch</p>
+                            <p class="text-[11px] font-semibold text-emerald-700">In Stock • Ready to Dispatch from Ballari</p>
                             <p class="text-xs text-muted">${[b.size, b.color].filter(Boolean).join(" • ") || escapeHtml(b.category)}</p>
                             <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-2 text-xs">
                               <div class="inline-flex items-center border-2 border-gold/60 rounded-full bg-white overflow-hidden shadow-xs">
@@ -1860,7 +2151,7 @@
                     }).join("")}
                   </div>
                   <div class="pt-4 border-t border-sand text-right text-sm sm:text-base">
-                    <span>Subtotal (${totals.totalSelectedUnits} ${totals.totalSelectedUnits === 1 ? "item" : "items"}): </span>
+                    <span>Items Subtotal (${totals.totalSelectedUnits} ${totals.totalSelectedUnits === 1 ? "item" : "items"}): </span>
                     <strong class="text-burgundy text-lg">${formatINR(totals.subtotal)}</strong>
                   </div>`
               }
@@ -1871,12 +2162,12 @@
                 <h3 class="font-serif text-xl font-bold text-charcoal border-b border-sand pb-3">Saved for later (${savedForLater.length})</h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                   ${savedForLater.map(s => {
-                    const thumbSrc = s.thumbUrl || s.imageUrl || "";
+                    const imgSrc = s.thumbUrl || s.imageUrl || "";
                     return `
                       <div class="p-3.5 rounded-2xl border border-sand bg-alabaster/40 flex flex-col justify-between gap-3">
                         <div>
                           <div class="aspect-[4/5] rounded-xl bg-white border border-sand overflow-hidden flex items-center justify-center p-2 mb-2.5">
-                            ${thumbSrc ? `<img src="${thumbSrc}" loading="lazy" decoding="async" alt="${escapeHtml(s.name)}" class="w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(s.category.slice(0, 2))}</span>`}
+                            ${imgSrc ? `<img src="${imgSrc}" loading="lazy" decoding="async" alt="${escapeHtml(s.name)}" class="sf-sharp-img w-full h-full object-contain" />` : `<span class="text-xs font-bold text-muted uppercase">${escapeHtml(s.category.slice(0, 2))}</span>`}
                           </div>
                           <p class="text-xs font-bold text-charcoal line-clamp-2">${escapeHtml(s.name)}</p>
                           <p class="text-sm font-bold text-burgundy mt-1">${formatINR(s.price)}</p>
@@ -1893,22 +2184,65 @@
             ` : ""}
           </div>
 
+          <!-- Cart Order Summary with Ballari Private Courier Location Selector -->
           <div class="lg:col-span-4 bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-4 sticky top-20">
             <div class="space-y-2 text-xs">
               <div class="w-full h-2.5 rounded-full bg-alabaster overflow-hidden border border-sand">
                 <div class="h-full bg-emerald-600 transition-all" style="width:${totals.progressPct}%"></div>
               </div>
               ${totals.qualifiesFreeShipping
-                ? `<p class="text-emerald-700 font-semibold leading-snug">✓ Your order qualifies for <strong>FREE Shipping</strong> (above ₹3,999)!</p>`
-                : `<p class="text-charcoal leading-snug">Add <strong class="text-burgundy">${formatINR(totals.amountNeededForFreeShipping)}</strong> more to qualify for <strong>FREE Shipping</strong> above ₹3,999.</p>`
+                ? `<p class="text-emerald-700 font-semibold leading-snug">✓ Your order qualifies for <strong>FREE Private Courier Shipping</strong> (above ₹3,999)!</p>`
+                : `<p class="text-charcoal leading-snug">Add <strong class="text-burgundy">${formatINR(totals.amountNeededForFreeShipping)}</strong> more for <strong>FREE Shipping</strong> above ₹3,999.</p>`
               }
             </div>
 
-            <div class="pt-2 border-t border-sand">
-              <p class="text-sm sm:text-base text-charcoal">
-                Subtotal (${totals.totalSelectedUnits} ${totals.totalSelectedUnits === 1 ? "item" : "items"}):
-                <strong class="text-burgundy text-lg block sm:inline mt-0.5">${formatINR(totals.subtotal)}</strong>
+            <!-- Delivery Location & PIN Estimator (Dispatched from Ballari) -->
+            <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-2.5 text-xs">
+              <p class="font-bold text-charcoal flex items-center justify-between">
+                <span>Private Courier from Ballari</span>
+                <span class="text-[10px] font-semibold text-gold uppercase">DTDC / Bluedart</span>
               </p>
+              <div>
+                <label class="block text-[11px] text-muted mb-1">Delivery Location Zone</label>
+                <select onchange="setShippingZone(this.value)" class="w-full px-3 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
+                  ${BALLARI_COURIER_ZONES.map(z => `
+                    <option value="${z.id}" ${totals.shippingZone.id === z.id ? 'selected' : ''}>
+                      ${escapeHtml(z.shortLabel)} — ${formatINR(z.rate)}
+                    </option>
+                  `).join("")}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-muted mb-1">Or Enter 6-Digit PIN Code</label>
+                <input
+                  type="text"
+                  inputmode="numeric"
+                  maxlength="6"
+                  value="${escapeHtml(checkoutForm.pincode)}"
+                  oninput="handleShippingPincodeInput(this.value)"
+                  placeholder="e.g., 583103, 560001, 500001"
+                  class="w-full px-3 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+                />
+              </div>
+              <p class="text-[10px] text-muted leading-snug">${escapeHtml(totals.shippingZone.eta)}</p>
+            </div>
+
+            <!-- Price Breakdown -->
+            <div class="pt-2 border-t border-sand space-y-1.5 text-xs">
+              <div class="flex justify-between text-muted">
+                <span>Items Subtotal (${totals.totalSelectedUnits} ${totals.totalSelectedUnits === 1 ? "item" : "items"})</span>
+                <span class="font-semibold text-charcoal">${formatINR(totals.subtotal)}</span>
+              </div>
+              <div class="flex justify-between text-muted">
+                <span>Courier Shipping (${escapeHtml(totals.shippingZone.shortLabel)})</span>
+                <span class="${totals.shippingCharge === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">
+                  ${totals.selectedItems.length === 0 ? '₹0' : (totals.shippingCharge === 0 ? 'FREE' : formatINR(totals.shippingCharge))}
+                </span>
+              </div>
+              <div class="flex justify-between items-center pt-2 border-t border-sand text-sm sm:text-base font-bold text-burgundy">
+                <span>Total Payable</span>
+                <span class="text-lg">${formatINR(totals.grandTotal)}</span>
+              </div>
             </div>
 
             <button
@@ -1917,7 +2251,7 @@
               ${totals.selectedItems.length === 0 ? "disabled" : ""}
               class="w-full py-3.5 rounded-full text-xs sm:text-sm font-bold transition shadow-md ${totals.selectedItems.length === 0 ? "bg-gray-200 text-gray-400 cursor-not-allowed" : "bg-burgundy text-white hover:bg-burgundy-dark"}"
             >
-              Proceed to Buy (${totals.totalSelectedUnits} ${totals.totalSelectedUnits === 1 ? "item" : "items"})
+              Proceed to Buy (${formatINR(totals.grandTotal)})
             </button>
           </div>
         </div>
@@ -1925,7 +2259,7 @@
     }
 
     // =========================================================================
-    // CATALOG, FILTERS & FAST THUMBNAIL PRODUCT GRID (WITH GLAZING LOADER)
+    // HEADER BADGES, CATEGORIES, FACETS & GLOSSY GLAZING SKELETONS
     // =========================================================================
     function updateHeaderBadges() {
       const bagBadge = document.getElementById("bag-count-badge");
@@ -1994,13 +2328,157 @@
       if (mEl) mEl.innerHTML = html;
     }
 
+    function renderGlazeProductSkeletons(count = 6) {
+      return Array.from({ length: count }).map(() => `
+        <div class="sf-glaze-card bg-white rounded-2xl border border-sand/80 overflow-hidden shadow-xs p-3 space-y-3">
+          <div class="sf-glaze aspect-[3/4] w-full rounded-xl"></div>
+          <div class="space-y-2 px-1">
+            <div class="sf-glaze h-2.5 w-20 rounded-md"></div>
+            <div class="sf-glaze h-4 w-5/6 rounded-md"></div>
+            <div class="sf-glaze h-4 w-24 rounded-md"></div>
+            <div class="flex gap-1.5 pt-1">
+              <div class="sf-glaze h-5 w-7 rounded-md"></div>
+              <div class="sf-glaze h-5 w-7 rounded-md"></div>
+              <div class="sf-glaze h-5 w-7 rounded-md"></div>
+            </div>
+          </div>
+          <div class="sf-glaze h-9 w-full rounded-xl"></div>
+        </div>
+      `).join("");
+    }
+
+    // =========================================================================
+    // SCROLL-AS-YOU-GO PROGRESSIVE PRODUCT GRID
+    // =========================================================================
+    function disconnectCatalogScrollObserver() {
+      if (catalogScrollObserver) {
+        catalogScrollObserver.disconnect();
+        catalogScrollObserver = null;
+      }
+    }
+
+    function buildProductCardHtml(g, idx) {
+      const isWish = wishlistIds.has(g.groupKey);
+      const outOfStock = g.totalStock <= 0;
+
+      const sizeStockMap = new Map();
+      g.variants.forEach(v => {
+        if (!v.size) return;
+        const szKey = v.size.toUpperCase();
+        sizeStockMap.set(szKey, (sizeStockMap.get(szKey) || 0) + (Number(v.stock) || 0));
+      });
+      const inStockSizes = Array.from(sizeStockMap.entries())
+        .filter(([, qty]) => qty > 0)
+        .map(([sz]) => sz);
+
+      const priceDisplay = g.minPrice === g.maxPrice ? formatINR(g.minPrice) : `${formatINR(g.minPrice)} – ${formatINR(g.maxPrice)}`;
+
+      const cardThumb = g.thumbUrl || g.imageUrl || "";
+      const hdPreloadAttr = g.imageUrl && g.imageUrl !== cardThumb
+        ? `onmouseenter="preloadHdImage('${encodeURIComponent(g.imageUrl)}')" ontouchstart="preloadHdImage('${encodeURIComponent(g.imageUrl)}')"`
+        : "";
+      const imgLoadAttrs = idx < 4
+        ? 'loading="eager" fetchpriority="high" decoding="async"'
+        : 'loading="lazy" fetchpriority="low" decoding="async"';
+
+      return `
+        <article
+          onclick="openProductQuickView('${encodeURIComponent(g.groupKey)}')"
+          ${hdPreloadAttr}
+          class="sf-card-opt group cursor-pointer bg-white rounded-2xl border border-sand/80 hover:border-burgundy/50 overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
+        >
+          <div>
+            <div class="${cardThumb ? 'sf-img-glaze' : ''} relative aspect-[3/4] bg-alabaster/70 overflow-hidden flex items-center justify-center p-2">
+              ${cardThumb
+                ? `<img
+                     src="${cardThumb}"
+                     ${imgLoadAttrs}
+                     alt="${escapeHtml(g.name)}"
+                     onload="markImageLoaded(this)"
+                     onerror="markImageLoaded(this)"
+                     class="sf-sharp-img w-full h-full object-contain opacity-0 group-hover:scale-105 transition-all duration-300"
+                   />`
+                : `<div class="text-center p-4"><span class="font-logo text-2xl font-bold text-burgundy/40">HOA</span><p class="text-[10px] uppercase tracking-wider text-muted mt-1">${escapeHtml(g.category)}</p></div>`
+              }
+              <button type="button" onclick="toggleWishlistItem('${encodeURIComponent(g.groupKey)}', event)" class="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white/90 border border-sand flex items-center justify-center shadow-xs hover:scale-110 transition ${isWish ? "text-rose-600" : "text-charcoal"}" aria-label="Save to Wishlist">${isWish ? "♥" : "♡"}</button>
+              ${outOfStock ? `<span class="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-md bg-charcoal/85 text-white text-[10px] font-bold uppercase tracking-wider">Sold Out</span>` : (g.totalStock <= 3 ? `<span class="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">Only ${g.totalStock} left</span>` : "")}
+            </div>
+            <div class="p-3 sm:p-4 space-y-1">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-gold">${escapeHtml(g.category)}</p>
+              <h4 class="font-semibold text-xs sm:text-sm text-charcoal line-clamp-2 group-hover:text-burgundy transition">${escapeHtml(g.name)}</h4>
+              <p class="text-sm sm:text-base font-bold text-burgundy pt-0.5">${priceDisplay}</p>
+              <p class="text-[10px] text-muted">MRP incl. of all taxes</p>
+              ${inStockSizes.length > 0 ? `<div class="flex flex-wrap gap-1 pt-1.5">${inStockSizes.slice(0, 6).map(sz => `<span class="px-1.5 py-0.5 rounded bg-alabaster border border-sand text-[10px] font-medium text-charcoal">${escapeHtml(sz)}</span>`).join("")}</div>` : ""}
+            </div>
+          </div>
+          <div class="px-3 pb-3 sm:px-4 sm:pb-4">
+            <button type="button" class="w-full py-2 rounded-xl border border-burgundy text-burgundy text-xs font-semibold group-hover:bg-burgundy group-hover:text-white transition">${outOfStock ? "View Details" : "Select Size & Add"}</button>
+          </div>
+        </article>
+      `;
+    }
+
+    function appendNextCatalogBatch() {
+      const grid = document.getElementById("product-grid");
+      const sentinelHost = document.getElementById("catalog-scroll-sentinel");
+      if (!grid) return;
+
+      disconnectCatalogScrollObserver();
+
+      const start = renderedCatalogCount;
+      const end = Math.min(filteredCatalogList.length, start + CATALOG_BATCH_SIZE);
+      if (start < end) {
+        const batchHtml = filteredCatalogList
+          .slice(start, end)
+          .map((g, offset) => buildProductCardHtml(g, start + offset))
+          .join("");
+        grid.insertAdjacentHTML("beforeend", batchHtml);
+        renderedCatalogCount = end;
+        hydrateLoadedImages(grid);
+      }
+
+      if (!sentinelHost) return;
+
+      if (renderedCatalogCount < filteredCatalogList.length) {
+        const remaining = filteredCatalogList.length - renderedCatalogCount;
+        sentinelHost.innerHTML = `
+          <div class="space-y-4">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-6">
+              ${renderGlazeProductSkeletons(Math.min(3, remaining))}
+            </div>
+            <div class="text-center">
+              <button type="button" onclick="appendNextCatalogBatch()" class="px-5 py-2 rounded-full border border-sand bg-alabaster text-xs font-semibold text-burgundy hover:bg-blush transition">
+                Loading more styles (${remaining} more)...
+              </button>
+            </div>
+          </div>
+        `;
+        if ("IntersectionObserver" in window) {
+          catalogScrollObserver = new IntersectionObserver(
+            (entries) => {
+              if (entries.some(e => e.isIntersecting)) {
+                appendNextCatalogBatch();
+              }
+            },
+            { rootMargin: "550px 0px" }
+          );
+          catalogScrollObserver.observe(sentinelHost);
+        }
+      } else {
+        sentinelHost.innerHTML = "";
+      }
+    }
+
     function renderCatalogSection() {
       const grid = document.getElementById("product-grid");
+      const sentinelHost = document.getElementById("catalog-scroll-sentinel");
       const heading = document.getElementById("catalog-heading");
       const chips = document.getElementById("active-filter-chips");
       if (!grid) return;
 
-      // Show glossy glazing cards while live Firestore stock is loading
+      disconnectCatalogScrollObserver();
+      if (sentinelHost) sentinelHost.innerHTML = "";
+
       if (isStoreLoading) {
         if (heading) heading.innerHTML = `All Collections <span class="text-sm font-sans font-normal text-muted">(Loading...)</span>`;
         if (chips) chips.innerHTML = "";
@@ -2014,7 +2492,6 @@
         if (!onlyWishlist && selectedCategory !== "All" && g.category !== selectedCategory) return false;
         if (onlyInStock && g.totalStock <= 0) return false;
 
-        // Require filtered Size/Colour variants to actually be in stock (stock > 0)
         if (selectedSizes.size > 0 && !g.variants.some(v => v.size && selectedSizes.has(v.size.toUpperCase()) && v.stock > 0)) return false;
         if (selectedColors.size > 0 && !g.variants.some(v => v.color && selectedColors.has(v.color) && v.stock > 0)) return false;
 
@@ -2044,76 +2521,20 @@
       }
 
       if (list.length === 0) {
+        filteredCatalogList = [];
+        renderedCatalogCount = 0;
         grid.innerHTML = `<div class="col-span-full py-16 text-center bg-alabaster rounded-3xl border border-sand p-6"><p class="font-serif text-xl font-bold text-charcoal">No matching styles found</p><button onclick="resetStoreFilters()" class="mt-4 px-5 py-2.5 rounded-full bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark">View All Collections</button></div>`;
         return;
       }
 
-      grid.innerHTML = list.map((g, idx) => {
-        const isWish = wishlistIds.has(g.groupKey);
-        const outOfStock = g.totalStock <= 0;
-
-        // Track per-size total stock so sold-out sizes are never shown as active
-        const sizeStockMap = new Map();
-        g.variants.forEach(v => {
-          if (!v.size) return;
-          const szKey = v.size.toUpperCase();
-          sizeStockMap.set(szKey, (sizeStockMap.get(szKey) || 0) + (Number(v.stock) || 0));
-        });
-        const inStockSizes = Array.from(sizeStockMap.entries())
-          .filter(([, qty]) => qty > 0)
-          .map(([sz]) => sz);
-
-        const priceDisplay = g.minPrice === g.maxPrice ? formatINR(g.minPrice) : `${formatINR(g.minPrice)} – ${formatINR(g.maxPrice)}`;
-
-        // Use fast 320px WebP thumbnail in grid & quietly preload 1600px HD photo on hover/touch
-        const cardThumb = g.thumbUrl || g.imageUrl || "";
-        const hdPreloadAttr = g.imageUrl && g.imageUrl !== cardThumb
-          ? `onmouseenter="preloadHdImage('${encodeURIComponent(g.imageUrl)}')" ontouchstart="preloadHdImage('${encodeURIComponent(g.imageUrl)}')"`
-          : "";
-        const imgLoadAttrs = idx < 6
-          ? 'loading="eager" fetchpriority="high" decoding="async"'
-          : 'loading="lazy" decoding="async"';
-
-        return `
-          <article
-            onclick="openProductQuickView('${encodeURIComponent(g.groupKey)}')"
-            ${hdPreloadAttr}
-            class="group cursor-pointer bg-white rounded-2xl border border-sand/80 hover:border-burgundy/50 overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
-          >
-            <div>
-              <div class="${cardThumb ? 'sf-img-glaze' : ''} relative aspect-[3/4] bg-alabaster/70 overflow-hidden flex items-center justify-center p-2">
-                ${cardThumb
-                  ? `<img
-                       src="${cardThumb}"
-                       ${imgLoadAttrs}
-                       alt="${escapeHtml(g.name)}"
-                       onload="markImageLoaded(this)"
-                       onerror="markImageLoaded(this)"
-                       class="w-full h-full object-contain opacity-0 group-hover:scale-105 transition-all duration-300"
-                     />`
-                  : `<div class="text-center p-4"><span class="font-logo text-2xl font-bold text-burgundy/40">HOA</span><p class="text-[10px] uppercase tracking-wider text-muted mt-1">${escapeHtml(g.category)}</p></div>`
-                }
-                <button type="button" onclick="toggleWishlistItem('${encodeURIComponent(g.groupKey)}', event)" class="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white/90 border border-sand flex items-center justify-center shadow-xs hover:scale-110 transition ${isWish ? "text-rose-600" : "text-charcoal"}" aria-label="Save to Wishlist">${isWish ? "♥" : "♡"}</button>
-                ${outOfStock ? `<span class="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-md bg-charcoal/85 text-white text-[10px] font-bold uppercase tracking-wider">Sold Out</span>` : (g.totalStock <= 3 ? `<span class="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 text-[10px] font-bold">Only ${g.totalStock} left</span>` : "")}
-              </div>
-              <div class="p-3 sm:p-4 space-y-1">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-gold">${escapeHtml(g.category)}</p>
-                <h4 class="font-semibold text-xs sm:text-sm text-charcoal line-clamp-2 group-hover:text-burgundy transition">${escapeHtml(g.name)}</h4>
-                <p class="text-sm sm:text-base font-bold text-burgundy pt-0.5">${priceDisplay}</p>
-                <p class="text-[10px] text-muted">MRP incl. of all taxes</p>
-                ${inStockSizes.length > 0 ? `<div class="flex flex-wrap gap-1 pt-1.5">${inStockSizes.slice(0, 6).map(sz => `<span class="px-1.5 py-0.5 rounded bg-alabaster border border-sand text-[10px] font-medium text-charcoal">${escapeHtml(sz)}</span>`).join("")}</div>` : ""}
-              </div>
-            </div>
-            <div class="px-3 pb-3 sm:px-4 sm:pb-4">
-              <button type="button" class="w-full py-2 rounded-xl border border-burgundy text-burgundy text-xs font-semibold group-hover:bg-burgundy group-hover:text-white transition">${outOfStock ? "View Details" : "Select Size & Add"}</button>
-            </div>
-          </article>
-        `;
-      }).join("");
+      filteredCatalogList = list;
+      renderedCatalogCount = 0;
+      grid.innerHTML = "";
+      appendNextCatalogBatch();
     }
 
     // =========================================================================
-    // PRODUCT QUICK-VIEW (CLEAN IMAGE — HOVER-ZOOM & TOOLTIP REMOVED) + HD LIGHTBOX
+    // CLEAN PRODUCT QUICK-VIEW (NO HOVER-ZOOM OR OVERLAY TOOLTIP) + HD LIGHTBOX
     // =========================================================================
     function openProductQuickView(encodedKey) {
       const group = groupedProducts.find(g => g.groupKey === decodeURIComponent(encodedKey));
@@ -2140,14 +2561,13 @@
       const activeVar = group.variants.find(v => v.id === selectedVariantId) || group.variants[0];
       const outOfStock = !activeVar || activeVar.stock <= 0;
       const hdImage = activeVar.imageUrl || group.imageUrl || "";
-      const captionText = group.name + ([activeVar.size, activeVar.color].filter(Boolean).length ? " (" + [activeVar.size, activeVar.color].filter(Boolean).join(" / ") + ")" : "");
 
       body.innerHTML = `
         <div class="grid grid-cols-1 md:grid-cols-12">
           <div class="md:col-span-6 bg-alabaster p-4 sm:p-6 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-sand relative">
             ${hdImage
               ? `<div
-                   onclick="openImageLightbox('${encodeURIComponent(hdImage)}', '${encodeURIComponent(captionText)}')"
+                   onclick="openImageLightbox('${encodeURIComponent(hdImage)}', '${encodeURIComponent(group.name)}')"
                    class="sf-img-glaze relative overflow-hidden rounded-2xl shadow-sm bg-white p-1 border border-sand/80 cursor-pointer select-none"
                  >
                    <img
@@ -2156,7 +2576,7 @@
                      alt="${escapeHtml(group.name)}"
                      onload="markImageLoaded(this)"
                      onerror="markImageLoaded(this)"
-                     class="max-h-[55vh] w-auto object-contain rounded-xl opacity-0 transition-opacity duration-300"
+                     class="sf-sharp-img max-h-[55vh] w-auto object-contain rounded-xl opacity-0 transition-opacity duration-300"
                    />
                  </div>`
               : `<div class="py-20 text-center"><span class="font-logo text-4xl font-bold text-burgundy/40">HOA</span></div>`
@@ -2192,6 +2612,7 @@
           </div>
         </div>
       `;
+      hydrateLoadedImages(body);
     }
 
     function openImageLightbox(encodedSrc, encodedCaption = "") {
@@ -2219,16 +2640,13 @@
     }
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        closeImageLightbox();
-        closeProductModal();
-      }
+      if (e.key === "Escape") closeImageLightbox();
     });
 
     function renderStorefront() {
-      applyStoreBranding();
       updateDarkModeButtons();
       updateGlazeLoadingIndicators();
+      applyStoreBranding();
       updateHeaderBadges();
       renderCategoryStrip();
       renderLookbookCarousel();
@@ -2236,13 +2654,12 @@
       renderCatalogSection();
     }
 
-    // =========================================================================
-    // EXPOSE GLOBAL HANDLERS & BOOT STOREFRONT
-    // =========================================================================
+    // Expose global handlers
     Object.assign(window, {
       toggleDarkMode,
       markImageLoaded,
       preloadHdImage,
+      appendNextCatalogBatch,
       selectCategory,
       setSearchQuery,
       setSortOrder,
@@ -2272,20 +2689,25 @@
       openBagDrawer,
       openFullCartPage,
       setCartStep,
+      setShippingZone,
+      handleShippingPincodeInput,
       syncCheckoutField,
       copyTextToClipboard,
       completeUpiCheckoutAndPlaceOrder,
     });
 
+    // Boot Storefront
     try { localStorage.removeItem("hoa_custom_lookbooks_v1"); } catch (e) {}
-
-    // Safety fallback so glazing loader never stays stuck if offline
-    loadingTimeoutId = setTimeout(() => {
-      if (isStoreLoading) finishInitialLoading(true);
-    }, 6500);
-
-    loadCachedInventoryFallback();
+    const hadCachedCatalog = loadCachedInventoryFallback();
+    if (!hadCachedCatalog) {
+      loadingTimeoutId = setTimeout(() => {
+        if (isStoreLoading) finishInitialLoading(true);
+      }, 6500);
+    }
     renderStorefront();
+    // 1. Hydrate first-time visitors immediately from parallel REST fetch
+    hydrateFromFastBootRestSnapshot();
+    // 2. Attach live Firestore IndexedDB + real-time sync in background
     connectLiveStorefront();
   </script>
 </body>
