@@ -4,8 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>House of Akruthi — Live Cloud Inventory &amp; Billing</title>
-
-  <!-- Apply saved Dark Mode before first paint to prevent any white flash -->
+  <!-- Apply saved Dark Mode before first paint to prevent white flash -->
   <script>
     (function () {
       try {
@@ -15,7 +14,6 @@
       } catch (e) {}
     })();
   </script>
-
   <!-- Brand Favicon matching House of Akruthi Logo -->
   <link id="hoa-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='60' fill='%23F29595'/%3E%3Ccircle cx='60' cy='60' r='43' fill='none' stroke='%23FCE27C' stroke-width='1.8'/%3E%3Ctext x='60' y='76' text-anchor='middle' font-family='Georgia,serif' font-size='48' font-weight='500' fill='%23FCE27C'%3EA%3C/text%3E%3C/svg%3E" />
 
@@ -31,6 +29,7 @@
 
   <script>
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           colors: {
@@ -68,20 +67,94 @@
     ::-webkit-scrollbar-thumb { background: #E5BFC9; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #B08A48; }
 
-    /* Shimmer Skeleton Loader for instant startup without flashing zeros */
-    @keyframes hoaShimmer {
-      0% { background-position: -200% 0; }
-      100% { background-position: 200% 0; }
+    /* Glossy Glazing Shimmer Loader (Porcelain & Rose-Gold Sheen) */
+    @keyframes hoaGlazeSweep {
+      0% { transform: translateX(-120%) skewX(-18deg); }
+      100% { transform: translateX(220%) skewX(-18deg); }
     }
-    .hoa-skeleton {
-      background: linear-gradient(90deg, #F4E4E8 25%, #FFF5F7 50%, #F4E4E8 75%);
-      background-size: 200% 100%;
-      animation: hoaShimmer 1.35s infinite linear;
-      border-radius: 0.5rem;
+    @keyframes hoaGlazeBarMove {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(300%); }
     }
-    html.dark .hoa-skeleton {
-      background: linear-gradient(90deg, #271F24 25%, #382B33 50%, #271F24 75%);
-      background-size: 200% 100%;
+    .hoa-skeleton,
+    .hoa-glaze {
+      position: relative;
+      overflow: hidden;
+      background-color: #F3DFE5;
+      border-radius: 0.65rem;
+    }
+    .hoa-skeleton::after,
+    .hoa-glaze::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.72) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      animation: hoaGlazeSweep 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      pointer-events: none;
+    }
+    .hoa-glaze-card {
+      position: relative;
+      overflow: hidden;
+    }
+    .hoa-glaze-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 245, 247, 0.55) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      animation: hoaGlazeSweep 1.85s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      pointer-events: none;
+      z-index: 1;
+    }
+    html.dark .hoa-skeleton,
+    html.dark .hoa-glaze {
+      background-color: #2A2026;
+    }
+    html.dark .hoa-skeleton::after,
+    html.dark .hoa-glaze::after {
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(242, 149, 168, 0.22) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+    }
+    html.dark .hoa-glaze-card::before {
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(242, 149, 168, 0.12) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+    }
+    .hoa-glaze-topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      z-index: 90;
+      overflow: hidden;
+      background: rgba(107, 29, 53, 0.14);
+    }
+    .hoa-glaze-topbar::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 38%;
+      background: linear-gradient(90deg, transparent, #B08A48, #6B1D35, #FCE27C, transparent);
+      animation: hoaGlazeBarMove 1.25s ease-in-out infinite;
     }
 
     /* Dark Mode Theme Overrides (Preserves pure white invoices & PDFs) */
@@ -201,6 +274,9 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col lg:flex-row bg-alabaster text-charcoal antialiased">
+
+  <!-- Top Glazing Progress Bar while Live Data Hydrates -->
+  <div id="hoa-glaze-topbar" class="hoa-glaze-topbar hidden"></div>
 
   <!-- Mobile Top Header -->
   <header class="lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-sand px-4 py-3 flex items-center justify-between shadow-sm">
@@ -1001,6 +1077,7 @@
           inventory: (state.inventory || []).map(i => ({
             ...i,
             imageUrl: (i.imageUrl && i.imageUrl.startsWith('data:')) ? '' : (i.imageUrl || ''),
+            thumbUrl: (i.thumbUrl && i.thumbUrl.startsWith('data:')) ? '' : (i.thumbUrl || ''),
           })),
           bills: state.bills || [],
           onlineOrders: state.onlineOrders || [],
@@ -1052,7 +1129,7 @@
       }
       return null;
     }
-      // =========================================================================
+    // =========================================================================
     // FACE ID / BIOMETRIC PASSKEY AUTHENTICATION (WEBAUTHN)
     // =========================================================================
     function isBiometricSupported() {
@@ -2011,6 +2088,9 @@
 
     function renderCurrentView() {
       updateSidebarBadges();
+      const topGlazeBar = document.getElementById('hoa-glaze-topbar');
+      if (topGlazeBar) topGlazeBar.classList.toggle('hidden', !isInitialCloudLoading);
+
       const container = document.getElementById('main-content');
       if (!container) return;
 
@@ -2181,47 +2261,54 @@
     }
 
     // =========================================================================
-    // DASHBOARD VIEW (WITH INSTANT SHIMMER SKELETON — NO FLASHING ZEROS)
+    // GLAZING SHIMMER SKELETON HELPER (NO FLASHING ZEROS OR EMPTY TABLES)
+    // =========================================================================
+    function renderGlazeLoadingSkeleton(sectionTitle = 'Loading your live store data...') {
+      return `
+        <div class="space-y-6">
+          <div class="hoa-glaze-card bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <div class="hidden sm:block shrink-0">${getBrandLogoHtml('w-16 h-16')}</div>
+              <div class="space-y-2.5">
+                <div class="hoa-glaze h-3 w-40"></div>
+                <div class="hoa-glaze h-7 w-60"></div>
+                <div class="hoa-glaze h-3 w-72"></div>
+              </div>
+            </div>
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-alabaster border border-sand text-xs text-burgundy font-semibold">
+              <span class="w-2 h-2 rounded-full bg-gold animate-pulse"></span>
+              <span>${escapeHtml(sectionTitle)}</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${[1, 2, 3, 4, 5, 6].map(() => `
+              <div class="hoa-glaze-card bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-3">
+                <div class="hoa-glaze h-3 w-28"></div>
+                <div class="hoa-glaze h-7 w-40"></div>
+                <div class="hoa-glaze h-3 w-48"></div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            ${[1, 2].map(() => `
+              <div class="hoa-glaze-card bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-3">
+                <div class="hoa-glaze h-5 w-44"></div>
+                <div class="hoa-glaze h-14 w-full"></div>
+                <div class="hoa-glaze h-14 w-full"></div>
+                <div class="hoa-glaze h-14 w-full"></div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // DASHBOARD VIEW (WITH GLAZING SHIMMER SKELETON — NO FLASHING ZEROS)
     // =========================================================================
     function renderDashboardView() {
       if (isInitialCloudLoading) {
-        return `
-          <div class="space-y-6">
-            <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div class="flex items-center gap-4">
-                <div class="hidden sm:block shrink-0">${getBrandLogoHtml('w-16 h-16')}</div>
-                <div class="space-y-2">
-                  <div class="hoa-skeleton h-3 w-40"></div>
-                  <div class="hoa-skeleton h-7 w-56"></div>
-                  <div class="hoa-skeleton h-3 w-64"></div>
-                </div>
-              </div>
-              <div class="flex items-center gap-2 text-xs text-muted font-medium">
-                <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                <span>Loading your live store data...</span>
-              </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              ${[1, 2, 3, 4, 5, 6].map(() => `
-                <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-3">
-                  <div class="hoa-skeleton h-3 w-28"></div>
-                  <div class="hoa-skeleton h-7 w-36"></div>
-                  <div class="hoa-skeleton h-3 w-44"></div>
-                </div>
-              `).join('')}
-            </div>
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              ${[1, 2].map(() => `
-                <div class="bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-3">
-                  <div class="hoa-skeleton h-5 w-44"></div>
-                  <div class="hoa-skeleton h-14 w-full"></div>
-                  <div class="hoa-skeleton h-14 w-full"></div>
-                  <div class="hoa-skeleton h-14 w-full"></div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
+        return renderGlazeLoadingSkeleton('Syncing House of Akruthi live data...');
       }
 
       const totalItems = state.inventory.reduce((s, i) => s + (Number(i.stock) || 0), 0);
@@ -2538,6 +2625,9 @@
     }
 
     function renderOnlineOrdersView() {
+      if (isInitialCloudLoading) {
+        return renderGlazeLoadingSkeleton('Loading online storefront orders...');
+      }
       const orders = state.onlineOrders || [];
       const q = onlineOrdersSearch.trim().toLowerCase();
 
@@ -2955,6 +3045,9 @@
     }
 
     function renderBillingView() {
+      if (isInitialCloudLoading) {
+        return renderGlazeLoadingSkeleton('Loading products for billing...');
+      }
       const availableSizes = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).size).filter(Boolean))).sort();
       const availableColors = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).color).filter(Boolean))).sort();
 
@@ -3183,7 +3276,7 @@
         </div>
       `;
     }
-      // =========================================================================
+    // =========================================================================
     // INVENTORY & PRICING VIEW (1600px HD PHOTO + 320px INSTANT THUMBNAILS)
     // =========================================================================
     function setInvSearch(val) { invSearch = val; renderCurrentView(); }
@@ -3528,6 +3621,9 @@
     }
 
     function renderInventoryView() {
+      if (isInitialCloudLoading) {
+        return renderGlazeLoadingSkeleton('Loading inventory & HD catalog...');
+      }
       const availableSizes = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).size).filter(Boolean))).sort();
       const availableColors = Array.from(new Set(state.inventory.map(i => getItemSizeAndColor(i).color).filter(Boolean))).sort();
 
@@ -3904,6 +4000,9 @@
     }
 
     function renderBillsView() {
+      if (isInitialCloudLoading) {
+        return renderGlazeLoadingSkeleton('Loading monthly bill history...');
+      }
       const q = billsSearch.trim().toLowerCase();
       const monthKeys = getAvailableMonthKeys();
       const fyKeys = getAvailableFinancialYears();
@@ -4032,6 +4131,7 @@
                               <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
                                 <button onclick="sendBillOnWhatsApp('${b.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700">WhatsApp PDF</button>
                                 <button onclick="openInvoiceModal('${b.id}')" class="px-2.5 py-1 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundy-dark">View / PDF</button>
+                                <button onclick="openEditBillModal('${b.id}')" class="px-2.5 py-1 rounded-lg border border-sand bg-white text-charcoal font-semibold hover:bg-blush hover:text-burgundy">Edit</button>
                                 <button onclick="deleteBill('${b.id}')" class="px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-50 font-medium">Delete</button>
                               </td>
                             </tr>
@@ -4186,6 +4286,9 @@
       openModal((bill.gstRemoved ? 'Bill — ' : 'Tax Invoice — ') + bill.invoiceNumber, `
         <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" onclick="openEditBillModal('${bill.id}')" class="px-3.5 py-2 rounded-xl border border-burgundy/35 bg-blush text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition shadow-sm">
+              Edit Bill
+            </button>
             <button type="button" onclick="sendBillOnWhatsApp('${bill.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition shadow-sm flex items-center gap-1.5">
               <span>Send PDF on WhatsApp</span>
             </button>
@@ -4202,6 +4305,697 @@
           ${buildInvoiceDocumentHtml(bill)}
         </div>
       `, 'max-w-3xl');
+    }
+
+    // =========================================================================
+    // EDIT GENERATED BILL (EDIT BILL #, ADD/REMOVE ITEMS & ATOMIC STOCK SYNC)
+    // =========================================================================
+    let editBillDraft = null;
+    let editBillAddSearch = '';
+
+    function toLocalDateInputValue(isoStr) {
+      const d = isoStr ? new Date(isoStr) : new Date();
+      if (isNaN(d.getTime())) return new Date().toISOString().slice(0, 10);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function resolveInventoryItemForBillLine(line) {
+      if (!line) return null;
+      let invItem = line.itemId ? state.inventory.find(i => i.id === line.itemId) : null;
+      if (!invItem && line.name) {
+        invItem = state.inventory.find(i =>
+          i.name === line.name &&
+          (getItemSizeAndColor(i).displayVariant || '') === (line.variant || '')
+        );
+      }
+      if (!invItem && line.name) {
+        const matches = state.inventory.filter(i => i.name === line.name);
+        if (matches.length === 1) invItem = matches[0];
+      }
+      return invItem || null;
+    }
+
+    function openEditBillModal(billId) {
+      const bill = state.bills.find(b => b.id === billId);
+      if (!bill) return;
+
+      const origQtyByInvId = {};
+      const draftItems = (bill.items || []).map(it => {
+        const matchedInv = resolveInventoryItemForBillLine(it);
+        const resolvedId = matchedInv ? matchedInv.id : (it.itemId || '');
+        const qty = Math.max(1, Number(it.qty) || 1);
+        if (resolvedId) origQtyByInvId[resolvedId] = (origQtyByInvId[resolvedId] || 0) + qty;
+
+        // Avoid double-discounting bills where bill discount was already applied pre-GST
+        const preBillUnitSell = (bill.discountAppliedPreGst && Number(bill.discount) > 0 && it.baseUnitSell !== undefined)
+          ? Math.max(0, (Number(it.baseUnitSell) || 0) - (Number(it.unitDiscount) || 0))
+          : Math.max(0, Number(it.unitSellPrice) || 0);
+
+        const defaultGst = matchedInv
+          ? (Number(matchedInv.gstRate) || 0)
+          : getDefaultGstForCategory(it.category, preBillUnitSell);
+
+        return {
+          itemId: resolvedId,
+          hsnCode: it.hsnCode || getHsnForCategory(it.category),
+          name: it.name || 'Item',
+          category: normalizeCategoryName(it.category),
+          size: it.size || '',
+          color: it.color || '',
+          variant: it.variant || '',
+          qty,
+          unitSellPrice: Math.round(preBillUnitSell * 100) / 100,
+          unitCostPrice: Math.max(0, Number(it.unitCostPrice) || (matchedInv ? Number(matchedInv.costPrice) || 0 : 0)),
+          gstRate: bill.gstRemoved ? defaultGst : Math.max(0, Number(it.gstRate) || 0),
+        };
+      });
+
+      const origDateStr = toLocalDateInputValue(bill.createdAt);
+      editBillAddSearch = '';
+      editBillDraft = {
+        billId: bill.id,
+        originalInvoiceNumber: bill.invoiceNumber || '',
+        invoiceNumber: bill.invoiceNumber || '',
+        originalCreatedAt: bill.createdAt,
+        originalDateStr: origDateStr,
+        billDate: origDateStr,
+        customerName: bill.customerName || '',
+        customerPhone: bill.customerPhone || '',
+        customerAddress: bill.customerAddress || '',
+        customerGstin: bill.customerGstin || '',
+        paymentMode: bill.paymentMode || 'UPI / QR',
+        gstRemoved: Boolean(bill.gstRemoved),
+        discountType: bill.discountType === 'percent' ? 'percent' : 'flat',
+        discountValue: bill.discountType === 'percent'
+          ? (Number(bill.discountValue) || 0)
+          : (Number(bill.discount) || 0),
+        origQtyByInvId,
+        items: draftItems,
+      };
+
+      openModal('Edit Bill — ' + bill.invoiceNumber, '<div id="edit-bill-modal-root"></div>', 'max-w-4xl');
+      renderEditBillModalBody();
+    }
+
+    function computeEditBillSummary() {
+      if (!editBillDraft) {
+        return { lines: [], preBillDiscSubtotal: 0, appliedDiscount: 0, subtotalExclGst: 0, totalGst: 0, grandTotal: 0, internalTotalCost: 0 };
+      }
+      let preBillDiscSubtotal = 0;
+      let internalTotalCost = 0;
+
+      const baseLines = editBillDraft.items.map(it => {
+        const qty = Math.max(1, Number(it.qty) || 1);
+        const unitRate = Math.max(0, Number(it.unitSellPrice) || 0);
+        const effectiveGstRate = editBillDraft.gstRemoved ? 0 : Math.max(0, Number(it.gstRate) || 0);
+        const linePreBillDiscTaxable = unitRate * qty;
+        preBillDiscSubtotal += linePreBillDiscTaxable;
+        internalTotalCost += (Math.max(0, Number(it.unitCostPrice) || 0)) * qty;
+        return { ...it, qty, unitRate, effectiveGstRate, linePreBillDiscTaxable };
+      });
+
+      const rawDisc = Math.max(0, Number(editBillDraft.discountValue) || 0);
+      const computedDiscount = editBillDraft.discountType === 'percent'
+        ? preBillDiscSubtotal * (Math.min(100, rawDisc) / 100)
+        : rawDisc;
+      const appliedDiscount = Math.min(preBillDiscSubtotal, Math.max(0, computedDiscount));
+
+      let subtotalExclGst = 0;
+      let totalGst = 0;
+
+      const lines = baseLines.map(l => {
+        const share = preBillDiscSubtotal > 0 ? (l.linePreBillDiscTaxable / preBillDiscSubtotal) : 0;
+        const lineBillDiscount = appliedDiscount * share;
+        const lineTaxable = Math.max(0, l.linePreBillDiscTaxable - lineBillDiscount);
+        const lineGst = lineTaxable * (l.effectiveGstRate / 100);
+        const lineTotal = lineTaxable + lineGst;
+
+        subtotalExclGst += lineTaxable;
+        totalGst += lineGst;
+
+        return {
+          itemId: l.itemId,
+          hsnCode: l.hsnCode || getHsnForCategory(l.category),
+          name: l.name,
+          category: normalizeCategoryName(l.category),
+          size: l.size || '',
+          color: l.color || '',
+          variant: l.variant || '',
+          qty: l.qty,
+          baseUnitSell: l.unitRate,
+          unitDiscount: 0,
+          unitSellPrice: l.qty > 0 ? (lineTaxable / l.qty) : l.unitRate,
+          unitCostPrice: l.unitCostPrice,
+          gstRate: l.effectiveGstRate,
+          lineTaxable,
+          lineGst,
+          lineTotal,
+        };
+      });
+
+      const grandTotal = Math.max(0, subtotalExclGst + totalGst);
+      return {
+        lines,
+        preBillDiscSubtotal,
+        appliedDiscount,
+        subtotalExclGst,
+        totalGst,
+        grandTotal,
+        internalTotalCost: Math.round(internalTotalCost * 100) / 100,
+      };
+    }
+
+    function getEditBillMaxQtyForInvItem(invId) {
+      if (!invId || !editBillDraft) return 9999;
+      const invItem = state.inventory.find(i => i.id === invId);
+      if (!invItem) return 9999;
+      const origQty = editBillDraft.origQtyByInvId[invId] || 0;
+      return Math.max(0, (Number(invItem.stock) || 0) + origQty);
+    }
+
+    function getEditBillCurrentQtyForInvItem(invId) {
+      if (!invId || !editBillDraft) return 0;
+      return editBillDraft.items
+        .filter(i => i.itemId === invId)
+        .reduce((s, i) => s + (Number(i.qty) || 0), 0);
+    }
+
+    function editBillUpdateField(field, value) {
+      if (!editBillDraft) return;
+      editBillDraft[field] = value;
+    }
+
+    function editBillToggleGst(checked) {
+      if (!editBillDraft) return;
+      editBillDraft.gstRemoved = Boolean(checked);
+      renderEditBillModalBody();
+    }
+
+    function editBillSetDiscountType(type) {
+      if (!editBillDraft) return;
+      editBillDraft.discountType = type === 'percent' ? 'percent' : 'flat';
+      renderEditBillModalBody();
+    }
+
+    function editBillUpdateDiscountVal(val) {
+      if (!editBillDraft) return;
+      editBillDraft.discountValue = Math.max(0, Number(val) || 0);
+      updateEditBillTotalsDOM();
+    }
+
+    function editBillUpdateItemQty(idx, delta) {
+      if (!editBillDraft || !editBillDraft.items[idx]) return;
+      const line = editBillDraft.items[idx];
+      const nextQty = (Number(line.qty) || 1) + delta;
+      if (nextQty <= 0) {
+        editBillDraft.items.splice(idx, 1);
+        renderEditBillModalBody();
+        return;
+      }
+      if (line.itemId && delta > 0) {
+        const maxAvail = getEditBillMaxQtyForInvItem(line.itemId);
+        const curTotal = getEditBillCurrentQtyForInvItem(line.itemId);
+        if (curTotal + delta > maxAvail) {
+          showToast('Maximum available stock reached (' + maxAvail + ' total).', 'error');
+          return;
+        }
+      }
+      line.qty = nextQty;
+      renderEditBillModalBody();
+    }
+
+    function editBillUpdateItemPrice(idx, val) {
+      if (!editBillDraft || !editBillDraft.items[idx]) return;
+      editBillDraft.items[idx].unitSellPrice = Math.max(0, Number(val) || 0);
+      updateEditBillTotalsDOM();
+    }
+
+    function editBillUpdateItemGst(idx, val) {
+      if (!editBillDraft || !editBillDraft.items[idx]) return;
+      editBillDraft.items[idx].gstRate = Math.max(0, Number(val) || 0);
+      renderEditBillModalBody();
+    }
+
+    function editBillRemoveItem(idx) {
+      if (!editBillDraft || !editBillDraft.items[idx]) return;
+      editBillDraft.items.splice(idx, 1);
+      renderEditBillModalBody();
+    }
+
+    function editBillAddInventoryItem(itemId) {
+      if (!editBillDraft) return;
+      const invItem = state.inventory.find(i => i.id === itemId);
+      if (!invItem) return;
+
+      const maxAvail = getEditBillMaxQtyForInvItem(invItem.id);
+      const curTotal = getEditBillCurrentQtyForInvItem(invItem.id);
+      if (curTotal + 1 > maxAvail) {
+        showToast('No more stock available for "' + invItem.name + '" (' + maxAvail + ' max).', 'error');
+        return;
+      }
+
+      const existingIdx = editBillDraft.items.findIndex(i => i.itemId === invItem.id);
+      if (existingIdx !== -1) {
+        editBillDraft.items[existingIdx].qty += 1;
+      } else {
+        const sc = getItemSizeAndColor(invItem);
+        const normCat = normalizeCategoryName(invItem.category);
+        editBillDraft.items.push({
+          itemId: invItem.id,
+          hsnCode: invItem.hsnCode || getHsnForCategory(normCat),
+          name: invItem.name,
+          category: normCat,
+          size: sc.size,
+          color: sc.color,
+          variant: sc.displayVariant,
+          qty: 1,
+          unitSellPrice: Math.max(0, Number(invItem.sellingPrice) || 0),
+          unitCostPrice: Math.max(0, Number(invItem.costPrice) || 0),
+          gstRate: Math.max(0, Number(invItem.gstRate) || 0),
+        });
+      }
+      renderEditBillModalBody();
+      showToast('Added "' + invItem.name + '" to bill.');
+    }
+
+    function editBillSetAddSearch(val) {
+      editBillAddSearch = val;
+      const listEl = document.getElementById('edit-bill-inv-results');
+      if (listEl) listEl.innerHTML = buildEditBillInventoryPickerHtml();
+    }
+
+    function buildEditBillInventoryPickerHtml() {
+      const q = editBillAddSearch.trim().toLowerCase();
+      const matches = state.inventory.filter(item => {
+        const sc = getItemSizeAndColor(item);
+        const normCat = normalizeCategoryName(item.category);
+        return !q ||
+          item.name.toLowerCase().includes(q) ||
+          normCat.toLowerCase().includes(q) ||
+          sc.size.toLowerCase().includes(q) ||
+          sc.color.toLowerCase().includes(q);
+      }).slice(0, 12);
+
+      if (matches.length === 0) {
+        return `<p class="text-[11px] text-muted py-3 text-center">No matching inventory items found.</p>`;
+      }
+
+      return `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+          ${matches.map(item => {
+            const sc = getItemSizeAndColor(item);
+            const maxAvail = getEditBillMaxQtyForInvItem(item.id);
+            const curOnBill = getEditBillCurrentQtyForInvItem(item.id);
+            const remaining = Math.max(0, maxAvail - curOnBill);
+            const thumbSrc = item.thumbUrl || item.imageUrl || '';
+            return `
+              <div class="p-2.5 rounded-xl bg-white border border-sand flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  ${thumbSrc ? `<img src="${thumbSrc}" loading="lazy" alt="" class="w-9 h-9 rounded-lg object-contain border border-sand bg-white shrink-0" />` : ''}
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-charcoal truncate">${escapeHtml(item.name)}</p>
+                    <p class="text-[10px] text-muted truncate">${escapeHtml(sc.displayVariant || normalizeCategoryName(item.category))} • ${formatINRCompact(item.sellingPrice)} • ${remaining} left</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onclick="editBillAddInventoryItem('${item.id}')"
+                  ${remaining <= 0 ? 'disabled' : ''}
+                  class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold shrink-0 transition ${remaining <= 0 ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'bg-burgundy text-white hover:bg-burgundy-dark'}"
+                >
+                  + Add
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function updateEditBillTotalsDOM() {
+      const summary = computeEditBillSummary();
+      const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      setTxt('edit-bill-disc-val', '- ' + formatINR(summary.appliedDiscount));
+      setTxt('edit-bill-sub-val', formatINR(summary.subtotalExclGst));
+      setTxt('edit-bill-gst-val', formatINR(summary.totalGst));
+      setTxt('edit-bill-grand-val', formatINR(summary.grandTotal));
+      summary.lines.forEach((l, idx) => {
+        setTxt('edit-line-total-' + idx, formatINRCompact(l.lineTotal));
+      });
+    }
+
+    function renderEditBillModalBody() {
+      const root = document.getElementById('edit-bill-modal-root');
+      if (!root || !editBillDraft) return;
+
+      const summary = computeEditBillSummary();
+      const standardModes = ['UPI / QR', 'Cash', 'Card', 'Bank Transfer'];
+      const hasCustomMode = editBillDraft.paymentMode && !standardModes.includes(editBillDraft.paymentMode);
+
+      root.innerHTML = `
+        <form onsubmit="saveEditedBillForm(event)" class="space-y-4">
+          <div class="p-3 rounded-xl bg-blush/60 border border-sand text-xs text-burgundy">
+            Changes to items or quantities will <strong>automatically restore removed units</strong> and <strong>deduct newly added units</strong> in your Inventory &amp; Cloud Sync.
+          </div>
+
+          <!-- Bill # & Metadata -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-charcoal mb-1">Bill / Invoice No. *</label>
+              <input
+                type="text"
+                required
+                value="${escapeHtml(editBillDraft.invoiceNumber)}"
+                oninput="editBillUpdateField('invoiceNumber', this.value)"
+                placeholder="e.g., HOA-1005"
+                class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-bold uppercase text-burgundy focus:outline-none focus:border-burgundy"
+              />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-charcoal mb-1">Bill Date</label>
+              <input
+                type="date"
+                value="${escapeHtml(editBillDraft.billDate)}"
+                onchange="editBillUpdateField('billDate', this.value)"
+                class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+              />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-charcoal mb-1">Payment Mode</label>
+              <select
+                onchange="editBillUpdateField('paymentMode', this.value)"
+                class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+              >
+                ${hasCustomMode ? `<option value="${escapeHtml(editBillDraft.paymentMode)}" selected>${escapeHtml(editBillDraft.paymentMode)}</option>` : ''}
+                ${standardModes.map(m => `<option value="${m}" ${editBillDraft.paymentMode === m ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-charcoal mb-1">Customer Name</label>
+              <input
+                type="text"
+                value="${escapeHtml(editBillDraft.customerName)}"
+                oninput="editBillUpdateField('customerName', this.value)"
+                placeholder="Walk-in Customer"
+                class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
+              />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-charcoal mb-1">Mobile / WhatsApp</label>
+              <input
+                type="tel"
+                value="${escapeHtml(editBillDraft.customerPhone)}"
+                oninput="editBillUpdateField('customerPhone', this.value)"
+                placeholder="Customer phone"
+                class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs focus:outline-none focus:border-burgundy"
+              />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-charcoal mb-1">Customer GSTIN</label>
+              <input
+                type="text"
+                value="${escapeHtml(editBillDraft.customerGstin)}"
+                oninput="editBillUpdateField('customerGstin', this.value)"
+                placeholder="Optional"
+                class="w-full px-3 py-2 rounded-xl border border-sand bg-alabaster text-xs uppercase focus:outline-none focus:border-burgundy"
+              />
+            </div>
+          </div>
+
+          <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-alabaster border border-sand cursor-pointer select-none">
+            <div>
+              <span class="text-xs font-bold text-charcoal block">Remove GST from this Bill</span>
+              <span class="text-[10px] text-muted">Toggle GST 0% (Retail Bill) vs GST Tax Invoice</span>
+            </div>
+            <input type="checkbox" ${editBillDraft.gstRemoved ? 'checked' : ''} onchange="editBillToggleGst(this.checked)" class="w-4 h-4 accent-burgundy rounded cursor-pointer" />
+          </label>
+
+          <!-- Current Items on Bill -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="font-serif text-sm font-bold text-charcoal">Items on this Bill (${editBillDraft.items.length})</h4>
+              <span class="text-[11px] text-muted">Edit quantity, rate, GST, or delete items</span>
+            </div>
+
+            ${editBillDraft.items.length === 0
+              ? `<div class="p-6 text-center rounded-xl bg-alabaster border border-dashed border-sand text-xs text-red-600 font-medium">No items left on this bill. Add at least 1 item below to save.</div>`
+              : `<div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  ${editBillDraft.items.map((it, idx) => {
+                    const computedLine = summary.lines[idx] || { lineTotal: 0 };
+                    return `
+                      <div class="p-3 rounded-xl bg-alabaster border border-sand flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                        <div class="min-w-0 flex-1">
+                          <p class="font-semibold text-charcoal truncate">${escapeHtml(it.name)}</p>
+                          <p class="text-[10px] text-muted">${escapeHtml(it.category)}${it.variant ? ' • ' + escapeHtml(it.variant) : ''} • HSN ${escapeHtml(it.hsnCode || getHsnForCategory(it.category))}</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                          <div class="flex items-center gap-1">
+                            <span class="text-[10px] text-muted">₹</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value="${it.unitSellPrice}"
+                              oninput="editBillUpdateItemPrice(${idx}, this.value)"
+                              title="Unit Rate (Excl. GST)"
+                              class="w-20 text-right px-2 py-1 rounded-lg border border-sand bg-white text-xs font-semibold text-charcoal"
+                            />
+                          </div>
+                          ${!editBillDraft.gstRemoved ? `
+                            <select
+                              onchange="editBillUpdateItemGst(${idx}, this.value)"
+                              title="GST Rate"
+                              class="px-1.5 py-1 rounded-lg border border-sand bg-white text-[11px] font-semibold text-charcoal"
+                            >
+                              ${GST_RATES.map(r => `<option value="${r}" ${Number(it.gstRate) === r ? 'selected' : ''}>${r}%</option>`).join('')}
+                            </select>
+                          ` : ''}
+                          <div class="flex items-center border border-sand rounded-lg bg-white overflow-hidden">
+                            <button type="button" onclick="editBillUpdateItemQty(${idx}, -1)" class="px-2 py-1 text-xs font-bold hover:bg-alabaster">-</button>
+                            <span class="px-2 py-1 text-xs font-semibold">${it.qty}</span>
+                            <button type="button" onclick="editBillUpdateItemQty(${idx}, 1)" class="px-2 py-1 text-xs font-bold hover:bg-alabaster">+</button>
+                          </div>
+                          <span id="edit-line-total-${idx}" class="font-bold text-charcoal w-16 text-right">${formatINRCompact(computedLine.lineTotal)}</span>
+                          <button type="button" onclick="editBillRemoveItem(${idx})" title="Remove Item" class="px-2 py-1 rounded-lg text-red-700 hover:bg-red-50 font-bold">✕</button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>`
+            }
+          </div>
+
+          <!-- Add Item From Inventory -->
+          <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h4 class="text-xs font-bold text-charcoal">+ Add Item from Inventory</h4>
+              <input
+                id="edit-bill-inv-search"
+                type="text"
+                value="${escapeHtml(editBillAddSearch)}"
+                oninput="editBillSetAddSearch(this.value)"
+                placeholder="Search product name, size, colour..."
+                class="sm:w-64 px-3 py-1.5 rounded-lg border border-sand bg-white text-xs focus:outline-none focus:border-burgundy"
+              />
+            </div>
+            <div id="edit-bill-inv-results">
+              ${buildEditBillInventoryPickerHtml()}
+            </div>
+          </div>
+
+          <!-- Discount & Totals -->
+          <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-1.5 text-xs">
+            <div class="flex items-center justify-between gap-2 text-muted">
+              <span>Bill Discount (Pre-GST):</span>
+              <div class="flex items-center gap-1.5">
+                <div class="inline-flex rounded-lg border border-sand overflow-hidden bg-white">
+                  <button type="button" onclick="editBillSetDiscountType('flat')" class="px-2 py-1 text-[11px] font-bold ${editBillDraft.discountType === 'flat' ? 'bg-burgundy text-white' : 'text-charcoal'}">₹</button>
+                  <button type="button" onclick="editBillSetDiscountType('percent')" class="px-2 py-1 text-[11px] font-bold ${editBillDraft.discountType === 'percent' ? 'bg-burgundy text-white' : 'text-charcoal'}">%</button>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="${editBillDraft.discountValue || ''}"
+                  placeholder="0"
+                  oninput="editBillUpdateDiscountVal(this.value)"
+                  class="w-20 text-right px-2.5 py-1 rounded-lg border border-sand bg-white text-xs font-semibold text-charcoal"
+                />
+              </div>
+            </div>
+            <div class="flex justify-between text-[11px] text-emerald-700">
+              <span>Applied Discount</span>
+              <span id="edit-bill-disc-val" class="font-semibold">- ${formatINR(summary.appliedDiscount)}</span>
+            </div>
+            <div class="flex justify-between text-muted">
+              <span>Taxable Subtotal</span>
+              <span id="edit-bill-sub-val" class="font-medium text-charcoal">${formatINR(summary.subtotalExclGst)}</span>
+            </div>
+            <div class="flex justify-between text-muted">
+              <span>Total GST</span>
+              <span id="edit-bill-gst-val" class="font-medium text-charcoal">${formatINR(summary.totalGst)}</span>
+            </div>
+            <div class="flex justify-between items-center pt-2 border-t border-sand text-sm font-bold text-burgundy">
+              <span>Updated Grand Total</span>
+              <span id="edit-bill-grand-val">${formatINR(summary.grandTotal)}</span>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-2.5 pt-1">
+            <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl border border-sand text-xs font-semibold text-charcoal hover:bg-alabaster">Cancel</button>
+            <button type="submit" id="btn-save-edited-bill" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark shadow-sm">
+              Save Bill &amp; Update Stock
+            </button>
+          </div>
+        </form>
+      `;
+    }
+
+    async function saveEditedBillForm(event) {
+      event.preventDefault();
+      if (!editBillDraft) return;
+
+      const originalBillIdx = state.bills.findIndex(b => b.id === editBillDraft.billId);
+      if (originalBillIdx === -1) {
+        showToast('Original bill no longer exists.', 'error');
+        closeModal();
+        return;
+      }
+
+      const newInvNo = (editBillDraft.invoiceNumber || '').trim().toUpperCase();
+      if (!newInvNo) {
+        showToast('Please enter a valid Bill / Invoice Number.', 'error');
+        return;
+      }
+
+      const duplicateBill = state.bills.find(
+        b => b.id !== editBillDraft.billId && String(b.invoiceNumber || '').trim().toUpperCase() === newInvNo
+      );
+      if (duplicateBill) {
+        showToast('Bill number "' + newInvNo + '" is already used on another bill.', 'error');
+        return;
+      }
+
+      if (!editBillDraft.items || editBillDraft.items.length === 0) {
+        showToast('Add at least one item to save the bill (or delete the bill instead).', 'error');
+        return;
+      }
+
+      const saveBtn = document.getElementById('btn-save-edited-bill');
+      if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving & Syncing Stock...'; }
+
+      try {
+        const originalBill = state.bills[originalBillIdx];
+        const summary = computeEditBillSummary();
+
+        // Compute net stock delta per inventory itemId:
+        // positive delta => deduct from stock; negative delta => restore to stock
+        const newQtyByInvId = {};
+        summary.lines.forEach(l => {
+          if (l.itemId) newQtyByInvId[l.itemId] = (newQtyByInvId[l.itemId] || 0) + (Number(l.qty) || 0);
+        });
+
+        const allInvIds = new Set([
+          ...Object.keys(editBillDraft.origQtyByInvId || {}),
+          ...Object.keys(newQtyByInvId),
+        ]);
+
+        for (const invId of allInvIds) {
+          const oldQty = editBillDraft.origQtyByInvId[invId] || 0;
+          const newQty = newQtyByInvId[invId] || 0;
+          const delta = newQty - oldQty;
+          if (delta === 0) continue;
+
+          const invItem = state.inventory.find(i => i.id === invId);
+          if (!invItem) continue;
+
+          invItem.stock = Math.max(0, (Number(invItem.stock) || 0) - delta);
+          if (db && currentUser) {
+            try {
+              const itemRef = getStorePaths(storeSyncCode).inventoryDoc(invItem.id);
+              await runTransaction(db, async (tx) => {
+                const snap = await tx.get(itemRef);
+                if (snap.exists()) {
+                  const curStock = Math.max(0, Number(snap.data().stock) || 0);
+                  tx.set(itemRef, { stock: Math.max(0, curStock - delta) }, { merge: true });
+                } else {
+                  tx.set(itemRef, invItem);
+                }
+              });
+            } catch (txErr) {
+              await pushInventoryItemToCloud(invItem);
+            }
+          } else {
+            saveLocalCache();
+          }
+        }
+
+        // Preserve original timestamp if date wasn't changed
+        let updatedCreatedAt = originalBill.createdAt;
+        if (editBillDraft.billDate && editBillDraft.billDate !== editBillDraft.originalDateStr) {
+          const origDateObj = new Date(originalBill.createdAt);
+          const [y, m, d] = editBillDraft.billDate.split('-').map(Number);
+          if (y && m && d) {
+            const hrs = isNaN(origDateObj.getTime()) ? 12 : origDateObj.getHours();
+            const mins = isNaN(origDateObj.getTime()) ? 0 : origDateObj.getMinutes();
+            updatedCreatedAt = new Date(y, m - 1, d, hrs, mins, 0).toISOString();
+          }
+        }
+
+        const updatedBill = {
+          ...originalBill,
+          invoiceNumber: newInvNo,
+          createdAt: updatedCreatedAt,
+          customerName: (editBillDraft.customerName || '').trim() || 'Walk-in Customer',
+          customerPhone: (editBillDraft.customerPhone || '').trim(),
+          customerAddress: (editBillDraft.customerAddress || '').trim(),
+          customerGstin: (editBillDraft.customerGstin || '').trim().toUpperCase(),
+          paymentMode: editBillDraft.paymentMode || 'UPI / QR',
+          gstRemoved: Boolean(editBillDraft.gstRemoved),
+          discountAppliedPreGst: true,
+          discountType: editBillDraft.discountType,
+          discountValue: Number(editBillDraft.discountValue) || 0,
+          discount: summary.appliedDiscount,
+          items: summary.lines,
+          subtotalExclGst: summary.subtotalExclGst,
+          totalGst: summary.totalGst,
+          grandTotal: summary.grandTotal,
+          internalTotalCost: summary.internalTotalCost,
+          updatedAt: new Date().toISOString(),
+        };
+
+        state.bills[originalBillIdx] = updatedBill;
+        state.bills.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+        // Keep linked Online Order invoice # in sync if renamed
+        if (updatedBill.onlineOrderNumber && newInvNo !== editBillDraft.originalInvoiceNumber) {
+          const linkedOrder = (state.onlineOrders || []).find(o => o.generatedBillId === updatedBill.id);
+          if (linkedOrder) {
+            linkedOrder.generatedInvoiceNumber = newInvNo;
+            await pushOnlineOrderToCloud(linkedOrder);
+          }
+        }
+
+        await pushBillToCloud(updatedBill);
+
+        // Recalculate Next Bill # based on highest bill number
+        state.settings.nextInvoiceNumber = computeNextInvoiceNumberFromBills();
+        await pushSettingsToCloud();
+
+        const savedId = updatedBill.id;
+        editBillDraft = null;
+        renderCurrentView();
+        openInvoiceModal(savedId);
+        showToast('Bill ' + newInvNo + ' updated & stock reconciled!');
+      } finally {
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Bill & Update Stock'; }
+      }
     }
 
     function printActiveInvoice() {
@@ -5405,6 +6199,18 @@
       replaceItemImageDirectly,
       previewProductImage,
       openInvoiceModal,
+      openEditBillModal,
+      editBillUpdateField,
+      editBillToggleGst,
+      editBillSetDiscountType,
+      editBillUpdateDiscountVal,
+      editBillUpdateItemQty,
+      editBillUpdateItemPrice,
+      editBillUpdateItemGst,
+      editBillRemoveItem,
+      editBillAddInventoryItem,
+      editBillSetAddSearch,
+      saveEditedBillForm,
       sendBillOnWhatsApp,
       deleteBill,
       printActiveInvoice,
