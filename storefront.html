@@ -622,48 +622,42 @@
     const FAST_CATALOG_CACHE_KEY = "hoa_storefront_fast_catalog_v3";
 
     // =========================================================================
-    // PRIVATE COURIER SHIPPING ZONES FROM BALLARI (FOR ORDERS BELOW ₹3,999)
+    // AUTOMATIC PIN-CODE PRIVATE COURIER RATES FROM BALLARI (ORDERS < ₹3,999)
     // Dispatched from Ballari (PIN 583103) via DTDC / Professional / Bluedart
     // =========================================================================
     const BALLARI_COURIER_ZONES = [
       {
         id: "ballari",
-        label: "Ballari Local (PIN 583101–583105)",
         shortLabel: "Ballari Local",
         rate: 60,
         eta: "1–2 Days • Local Private Courier",
       },
       {
         id: "karnataka",
-        label: "Rest of Karnataka (Bengaluru, Mysuru, Hubballi, etc.)",
         shortLabel: "Karnataka",
         rate: 90,
         eta: "2–3 Days • Private Courier",
       },
       {
         id: "south",
-        label: "South India (AP, Telangana, TN, Kerala, Goa, Puducherry)",
         shortLabel: "South India",
         rate: 120,
         eta: "3–4 Days • Private Courier",
       },
       {
         id: "west_metro",
-        label: "West, Central & Metro Cities (MH, GJ, MP, CG, Delhi NCR, WB)",
         shortLabel: "West / Central / Metros",
         rate: 150,
         eta: "4–5 Days • Private Courier",
       },
       {
         id: "north_east_std",
-        label: "North & East India (UP, RJ, PB, HR, UK, HP, BR, JH, Odisha)",
         shortLabel: "North & East India",
         rate: 170,
         eta: "4–6 Days • Private Courier",
       },
       {
         id: "remote",
-        label: "North-East States, J&K, Ladakh & Islands",
         shortLabel: "North-East / J&K / Islands",
         rate: 210,
         eta: "5–7 Days • Air Private Courier",
@@ -757,11 +751,10 @@
       address: "",
       city: "Ballari, Karnataka",
       pincode: "",
-      shippingZone: safeStorageGet("hoa_shipping_zone_v1") || "karnataka",
       utrNumber: "",
     };
 
-    // Ensure smooth natural high-DPI rendering (removes harsh contrast/nearest-neighbor grain)
+    // Ensure smooth high-DPI image rendering (prevents contrast/nearest-neighbor grain)
     (function injectSmoothImageCss() {
       const legacy = document.getElementById("sf-fast-perf-css");
       if (legacy) legacy.remove();
@@ -871,7 +864,8 @@
     }
 
     // =========================================================================
-    // LOCATION-BASED PRIVATE COURIER SHIPPING CALCULATOR FROM BALLARI
+    // AUTOMATIC 6-DIGIT PIN-CODE PRIVATE COURIER SHIPPING FROM BALLARI
+    // (No manual area/zone dropdown — calculated strictly from entered PIN)
     // =========================================================================
     function getCourierZoneById(zoneId) {
       return BALLARI_COURIER_ZONES.find(z => z.id === zoneId) || BALLARI_COURIER_ZONES[1];
@@ -879,11 +873,10 @@
 
     function detectCourierZoneFromPincode(rawPin) {
       const digits = String(rawPin || "").replace(/\D/g, "");
-      if (digits.length < 3) return null;
+      if (digits.length !== 6) return null;
 
       // Ballari city & immediate taluk PINs (583101 - 583105)
       if (/^58310[1-5]$/.test(digits)) return "ballari";
-      if (digits.startsWith("58310") && digits.length === 5) return "ballari";
 
       const p2 = parseInt(digits.slice(0, 2), 10);
       const p3 = parseInt(digits.slice(0, 3), 10);
@@ -904,31 +897,30 @@
       return "north_east_std";
     }
 
-    function setShippingZone(zoneId) {
-      const zone = getCourierZoneById(zoneId);
-      checkoutForm.shippingZone = zone.id;
-      safeStorageSet("hoa_shipping_zone_v1", zone.id);
-      activeCheckoutOrderRef = "";
-      renderFullCartPage();
-      renderBagDrawer();
-    }
-
     function handleShippingPincodeInput(val) {
       const cleaned = String(val || "").replace(/[^0-9]/g, "").slice(0, 6);
+      const prevPin = checkoutForm.pincode;
       checkoutForm.pincode = cleaned;
+
       if (cleaned.length === 6) {
         const detected = detectCourierZoneFromPincode(cleaned);
-        if (detected && detected !== checkoutForm.shippingZone) {
-          checkoutForm.shippingZone = detected;
-          safeStorageSet("hoa_shipping_zone_v1", detected);
-          activeCheckoutOrderRef = "";
-          const zone = getCourierZoneById(detected);
-          showToast(`Courier zone detected: ${zone.shortLabel} (${formatINR(zone.rate)} below ₹3,999)`);
-          renderFullCartPage();
-          return;
+        const zone = getCourierZoneById(detected);
+        activeCheckoutOrderRef = "";
+        if (prevPin !== cleaned) {
+          showToast(`Courier rate for PIN ${cleaned}: ${formatINR(zone.rate)} (Free above ₹3,999)`);
         }
+        renderFullCartPage();
+        renderBagDrawer();
+        return;
       }
-      // Update summary live without losing input focus
+
+      if (prevPin.length === 6 && cleaned.length < 6) {
+        activeCheckoutOrderRef = "";
+        renderFullCartPage();
+        renderBagDrawer();
+        return;
+      }
+
       updateCheckoutTotalsLive();
     }
 
@@ -940,8 +932,24 @@
       const amountNeededForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
       const progressPct = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
 
-      const zone = getCourierZoneById(checkoutForm.shippingZone);
-      const shippingCharge = (selectedItems.length === 0 || qualifiesFreeShipping) ? 0 : zone.rate;
+      const cleanPin = String(checkoutForm.pincode || "").replace(/\D/g, "");
+      const hasValidPincode = cleanPin.length === 6;
+      const detectedZoneId = hasValidPincode ? detectCourierZoneFromPincode(cleanPin) : null;
+      const zone = detectedZoneId ? getCourierZoneById(detectedZoneId) : null;
+
+      let shippingCharge = 0;
+      let shippingStatusText = "Enter 6-digit PIN";
+      if (selectedItems.length === 0) {
+        shippingCharge = 0;
+        shippingStatusText = "₹0";
+      } else if (qualifiesFreeShipping) {
+        shippingCharge = 0;
+        shippingStatusText = "FREE";
+      } else if (hasValidPincode && zone) {
+        shippingCharge = zone.rate;
+        shippingStatusText = formatINR(zone.rate);
+      }
+
       const grandTotal = Math.round((subtotal + shippingCharge) * 100) / 100;
 
       return {
@@ -951,8 +959,11 @@
         qualifiesFreeShipping,
         amountNeededForFreeShipping,
         progressPct,
+        hasValidPincode,
+        pincode: cleanPin,
         shippingZone: zone,
         shippingCharge,
+        shippingStatusText,
         grandTotal,
       };
     }
@@ -961,7 +972,7 @@
       const totals = getSelectedCartTotals();
       const shipEl = document.getElementById("chk-summary-shipping");
       const totalEl = document.getElementById("chk-summary-grandtotal");
-      if (shipEl) shipEl.textContent = totals.shippingCharge === 0 ? "FREE" : formatINR(totals.shippingCharge);
+      if (shipEl) shipEl.textContent = totals.shippingStatusText;
       if (totalEl) totalEl.textContent = formatINRTwoDec(totals.grandTotal);
     }
 
@@ -1658,7 +1669,7 @@
     }
 
     // =========================================================================
-    // COMPLETE UPI CHECKOUT (INCLUDES BALLARI PRIVATE COURIER SHIPPING)
+    // COMPLETE UPI CHECKOUT (WITH AUTOMATIC PIN-CODE COURIER SHIPPING)
     // =========================================================================
     async function completeUpiCheckoutAndPlaceOrder(event) {
       event.preventDefault();
@@ -1692,21 +1703,17 @@
       const phone = (document.getElementById("chk-phone")?.value || checkoutForm.phone).trim();
       const address = (document.getElementById("chk-address")?.value || checkoutForm.address).trim();
       const city = (document.getElementById("chk-city")?.value || checkoutForm.city).trim();
-      const pincode = (document.getElementById("chk-pincode")?.value || checkoutForm.pincode).trim();
+      const pincode = (document.getElementById("chk-pincode")?.value || checkoutForm.pincode).replace(/\D/g, "").trim();
       const utrNumber = (document.getElementById("chk-utr")?.value || checkoutForm.utrNumber).trim().toUpperCase();
 
       if (!name || !phone || !address || !city || !pincode) { showToast("Please enter your Name, Mobile Number, and full Delivery Address.", "error"); return; }
       if (!/^\d{6}$/.test(pincode)) { showToast("Please enter a valid 6-digit Indian PIN code.", "error"); return; }
       if (!utrNumber || utrNumber.length < 6) { showToast("Please enter your valid UPI Transaction ID / UTR Number after paying.", "error"); return; }
 
-      const detectedZone = detectCourierZoneFromPincode(pincode);
-      if (detectedZone) {
-        checkoutForm.shippingZone = detectedZone;
-        safeStorageSet("hoa_shipping_zone_v1", detectedZone);
-      }
-
-      const finalTotals = getSelectedCartTotals();
       checkoutForm = { ...checkoutForm, name, phone, address, city, pincode, utrNumber };
+      const finalTotals = getSelectedCartTotals();
+      const detectedZone = detectCourierZoneFromPincode(pincode);
+      const zoneObj = getCourierZoneById(detectedZone);
 
       const btn = document.getElementById("btn-place-upi-order");
       if (btn) { btn.disabled = true; btn.textContent = "Placing Order & Updating Stock..."; }
@@ -1777,10 +1784,10 @@
           items: orderItems,
           itemsSubtotal: Math.round(itemsGrandTotal * 100) / 100,
           shippingCharge: shippingCharge,
-          shippingZone: finalTotals.shippingZone.id,
+          shippingZone: zoneObj.id,
           shippingZoneLabel: shippingCharge === 0
-            ? "FREE Shipping (Order ≥ ₹3,999)"
-            : `${finalTotals.shippingZone.shortLabel} • ${finalTotals.shippingZone.eta}`,
+            ? `FREE Shipping (PIN ${pincode} • Order ≥ ₹3,999)`
+            : `${zoneObj.shortLabel} (PIN ${pincode}) • ${zoneObj.eta}`,
           subtotalExclGst: Math.round(subtotalExclGst * 100) / 100,
           totalGst: Math.round(totalGst * 100) / 100,
           grandTotal: grandTotalWithShipping,
@@ -1900,8 +1907,8 @@
             <span class="font-semibold text-charcoal">${formatINR(totals.subtotal)}</span>
           </div>
           <div class="flex justify-between items-center text-muted">
-            <span>Courier Shipping (${escapeHtml(totals.shippingZone.shortLabel)})</span>
-            <span class="${totals.shippingCharge === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">${totals.shippingCharge === 0 ? 'FREE' : formatINR(totals.shippingCharge)}</span>
+            <span>Courier Shipping ${totals.hasValidPincode ? `(PIN ${escapeHtml(totals.pincode)})` : ''}</span>
+            <span class="${totals.qualifiesFreeShipping ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">${totals.shippingStatusText}</span>
           </div>
           <div class="flex justify-between items-center pt-1.5 border-t border-sand text-sm font-bold text-charcoal">
             <span>Estimated Total:</span>
@@ -1977,7 +1984,7 @@
         return;
       }
 
-      // Step 2: Delivery Address & UPI QR Payment
+      // Step 2: Delivery Address & UPI QR Payment (PIN Code Auto-Calculates Courier)
       if (cartStep === "checkout") {
         if (!activeCheckoutOrderRef) activeCheckoutOrderRef = generateOrderReferenceNumber();
         const upi = buildMerchantUpiPayload(totals.grandTotal, activeCheckoutOrderRef);
@@ -1987,7 +1994,7 @@
             <div class="lg:col-span-8 space-y-5">
               <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
                 <div class="flex items-center justify-between border-b border-sand pb-3">
-                  <h3 class="font-serif text-lg font-bold text-burgundy">1. Delivery Address &amp; Private Courier Location</h3>
+                  <h3 class="font-serif text-lg font-bold text-burgundy">1. Delivery Address &amp; PIN Code</h3>
                   <button type="button" onclick="setCartStep('cart')" class="text-xs font-semibold text-burgundy hover:underline">← Back to Cart</button>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -2008,23 +2015,16 @@
                     <input id="chk-city" type="text" required value="${escapeHtml(checkoutForm.city)}" oninput="syncCheckoutField('city', this.value)" placeholder="Ballari, Karnataka" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 focus:outline-none focus:border-burgundy" />
                   </div>
                   <div>
-                    <label class="block font-semibold text-charcoal mb-1">6-Digit PIN Code (Auto-Calculates Courier Rate) *</label>
-                    <input id="chk-pincode" type="text" inputmode="numeric" maxlength="6" required value="${escapeHtml(checkoutForm.pincode)}" oninput="handleShippingPincodeInput(this.value)" placeholder="e.g., 583103" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 font-semibold focus:outline-none focus:border-burgundy" />
+                    <label class="block font-semibold text-charcoal mb-1">6-Digit PIN Code (Auto-Calculates Courier) *</label>
+                    <input id="chk-pincode" type="text" inputmode="numeric" maxlength="6" required value="${escapeHtml(checkoutForm.pincode)}" oninput="handleShippingPincodeInput(this.value)" placeholder="Enter 6-digit PIN (e.g., 583103)" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 font-semibold focus:outline-none focus:border-burgundy" />
                   </div>
-                  <div class="sm:col-span-2">
-                    <label class="block font-semibold text-charcoal mb-1">Delivery Zone (Private Courier from Ballari)</label>
-                    <select onchange="setShippingZone(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster/60 font-semibold text-charcoal focus:outline-none focus:border-burgundy">
-                      ${BALLARI_COURIER_ZONES.map(z => `
-                        <option value="${z.id}" ${totals.shippingZone.id === z.id ? 'selected' : ''}>
-                          ${escapeHtml(z.label)} — ${totals.qualifiesFreeShipping ? 'FREE (Order ≥ ₹3,999)' : formatINR(z.rate)}
-                        </option>
-                      `).join("")}
-                    </select>
-                    <p class="text-[11px] text-muted mt-1">
-                      ${totals.qualifiesFreeShipping
-                        ? '🎉 Free Private Courier shipping unlocked (Order ₹3,999 & above)!'
-                        : `Selected: <strong>${escapeHtml(totals.shippingZone.shortLabel)}</strong> • ${escapeHtml(totals.shippingZone.eta)} • Charge: <strong class="text-burgundy">${formatINR(totals.shippingCharge)}</strong>`}
-                    </p>
+                  <div class="sm:col-span-2 p-3 rounded-xl bg-alabaster border border-sand text-[11px]">
+                    ${totals.qualifiesFreeShipping
+                      ? `<span class="text-emerald-700 font-semibold">🎉 Free Private Courier shipping unlocked (Order ₹3,999 &amp; above)!</span>`
+                      : (totals.hasValidPincode && totals.shippingZone
+                          ? `<span class="text-charcoal">Private Courier from Ballari for PIN <strong>${escapeHtml(totals.pincode)}</strong>: <strong class="text-burgundy">${formatINR(totals.shippingCharge)}</strong> • ${escapeHtml(totals.shippingZone.eta)}</span>`
+                          : `<span class="text-muted">Enter your <strong>6-digit PIN code</strong> above — private courier charges from Ballari are calculated automatically.</span>`)
+                    }
                   </div>
                 </div>
               </div>
@@ -2049,7 +2049,7 @@
                         Total Payable (Incl. Shipping): <span class="text-burgundy text-lg">${formatINRTwoDec(totals.grandTotal)}</span>
                       </p>
                       <p class="text-[11px] text-muted mt-0.5">
-                        Items: ${formatINR(totals.subtotal)} + Courier (${escapeHtml(totals.shippingZone.shortLabel)}): ${totals.shippingCharge === 0 ? 'FREE' : formatINR(totals.shippingCharge)}
+                        Items: ${formatINR(totals.subtotal)} + Courier Shipping: ${totals.shippingStatusText}
                       </p>
                     </div>
                     <div class="flex flex-wrap gap-2">
@@ -2103,10 +2103,10 @@
                   <span class="font-semibold text-charcoal">${formatINR(totals.subtotal)}</span>
                 </div>
                 <div class="flex justify-between text-muted">
-                  <span>Private Courier (${escapeHtml(totals.shippingZone.shortLabel)})</span>
-                  <span id="chk-summary-shipping" class="${totals.shippingCharge === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">${totals.shippingCharge === 0 ? 'FREE' : formatINR(totals.shippingCharge)}</span>
+                  <span>Private Courier ${totals.hasValidPincode ? `(PIN ${escapeHtml(totals.pincode)})` : ''}</span>
+                  <span id="chk-summary-shipping" class="${totals.qualifiesFreeShipping ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">${totals.shippingStatusText}</span>
                 </div>
-                <div class="text-[10px] text-muted">${escapeHtml(totals.shippingZone.eta)} • Dispatched from Ballari</div>
+                <div class="text-[10px] text-muted">${totals.shippingZone ? escapeHtml(totals.shippingZone.eta) + ' • ' : ''}Dispatched from Ballari</div>
                 <div class="flex justify-between pt-2 border-t border-sand text-base font-bold text-burgundy">
                   <span>Order Total</span>
                   <span id="chk-summary-grandtotal">${formatINRTwoDec(totals.grandTotal)}</span>
@@ -2118,7 +2118,7 @@
         return;
       }
 
-      // Step 1: Full Shopping Cart with Location Shipping Estimator
+      // Step 1: Full Shopping Cart with Automatic PIN-Code Shipping Estimator (No Area Dropdown)
       container.innerHTML = `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div class="lg:col-span-8 space-y-6">
@@ -2200,7 +2200,7 @@
             ` : ""}
           </div>
 
-          <!-- Cart Order Summary with Ballari Private Courier Location Selector -->
+          <!-- Cart Order Summary with Automatic 6-Digit PIN-Code Courier Calculator -->
           <div class="lg:col-span-4 bg-white rounded-2xl border border-sand p-5 shadow-sm space-y-4 sticky top-20">
             <div class="space-y-2 text-xs">
               <div class="w-full h-2.5 rounded-full bg-alabaster overflow-hidden border border-sand">
@@ -2212,24 +2212,14 @@
               }
             </div>
 
-            <!-- Delivery Location & PIN Estimator (Dispatched from Ballari) -->
-            <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-2.5 text-xs">
+            <!-- Automatic PIN-Code Shipping Estimator (Dispatched from Ballari) -->
+            <div class="p-3.5 rounded-xl bg-alabaster border border-sand space-y-2 text-xs">
               <p class="font-bold text-charcoal flex items-center justify-between">
                 <span>Private Courier from Ballari</span>
                 <span class="text-[10px] font-semibold text-gold uppercase">DTDC / Bluedart</span>
               </p>
               <div>
-                <label class="block text-[11px] text-muted mb-1">Delivery Location Zone</label>
-                <select onchange="setShippingZone(this.value)" class="w-full px-3 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy">
-                  ${BALLARI_COURIER_ZONES.map(z => `
-                    <option value="${z.id}" ${totals.shippingZone.id === z.id ? 'selected' : ''}>
-                      ${escapeHtml(z.shortLabel)} — ${formatINR(z.rate)}
-                    </option>
-                  `).join("")}
-                </select>
-              </div>
-              <div>
-                <label class="block text-[11px] text-muted mb-1">Or Enter 6-Digit PIN Code</label>
+                <label class="block text-[11px] text-muted mb-1">Enter 6-Digit Delivery PIN Code</label>
                 <input
                   type="text"
                   inputmode="numeric"
@@ -2237,10 +2227,14 @@
                   value="${escapeHtml(checkoutForm.pincode)}"
                   oninput="handleShippingPincodeInput(this.value)"
                   placeholder="e.g., 583103, 560001, 500001"
-                  class="w-full px-3 py-1.5 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
+                  class="w-full px-3 py-2 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal focus:outline-none focus:border-burgundy"
                 />
               </div>
-              <p class="text-[10px] text-muted leading-snug">${escapeHtml(totals.shippingZone.eta)}</p>
+              <p class="text-[10px] text-muted leading-snug">
+                ${totals.hasValidPincode && totals.shippingZone
+                  ? `PIN <strong>${escapeHtml(totals.pincode)}</strong> • ${escapeHtml(totals.shippingZone.eta)}`
+                  : 'Shipping charge is calculated automatically from your 6-digit PIN code.'}
+              </p>
             </div>
 
             <!-- Price Breakdown -->
@@ -2250,9 +2244,9 @@
                 <span class="font-semibold text-charcoal">${formatINR(totals.subtotal)}</span>
               </div>
               <div class="flex justify-between text-muted">
-                <span>Courier Shipping (${escapeHtml(totals.shippingZone.shortLabel)})</span>
-                <span class="${totals.shippingCharge === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">
-                  ${totals.selectedItems.length === 0 ? '₹0' : (totals.shippingCharge === 0 ? 'FREE' : formatINR(totals.shippingCharge))}
+                <span>Courier Shipping ${totals.hasValidPincode ? `(PIN ${escapeHtml(totals.pincode)})` : ''}</span>
+                <span class="${totals.qualifiesFreeShipping ? 'text-emerald-700 font-bold' : 'font-semibold text-charcoal'}">
+                  ${totals.shippingStatusText}
                 </span>
               </div>
               <div class="flex justify-between items-center pt-2 border-t border-sand text-sm sm:text-base font-bold text-burgundy">
@@ -2389,7 +2383,7 @@
 
       const priceDisplay = g.minPrice === g.maxPrice ? formatINR(g.minPrice) : `${formatINR(g.minPrice)} – ${formatINR(g.maxPrice)}`;
 
-      // Prefer high-res Storage thumbnail (v3+) when available; otherwise use full HD imageUrl so cards never stretch grainy low-res thumbnails
+      // Prefer high-res Storage thumbnail (v3+) when available; otherwise use full HD imageUrl so cards stay razor-sharp
       const hasHighResCloudThumb = Boolean(g.thumbUrl && g.thumbUrl.startsWith("http") && Number(g.thumbVersion) >= 3);
       const cardThumb = hasHighResCloudThumb ? g.thumbUrl : (g.imageUrl || g.thumbUrl || "");
       const fallbackSrc = cardThumb === g.thumbUrl && g.imageUrl ? g.imageUrl : (g.thumbUrl || "");
@@ -2709,7 +2703,6 @@
       openBagDrawer,
       openFullCartPage,
       setCartStep,
-      setShippingZone,
       handleShippingPincodeInput,
       syncCheckoutField,
       copyTextToClipboard,
