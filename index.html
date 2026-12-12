@@ -1094,8 +1094,6 @@
 
     function saveLocalCache() {
       try {
-        // Keep HTTP URLs and small data: URIs (such as custom logo) cached locally;
-        // strip only oversized base64 blobs so localStorage never hits quota.
         const lightSettings = {
           ...state.settings,
           customLogoUrl: (state.settings.customLogoUrl && state.settings.customLogoUrl.startsWith('data:') && state.settings.customLogoUrl.length > 140000)
@@ -1122,7 +1120,6 @@
         };
         localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ syncCode: storeSyncCode, state: lightState }));
       } catch (e) {
-        // Fallback: save minimal settings (PIN, logo URL, bank/GST/UPI) even if storage is tight
         try {
           localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
             syncCode: storeSyncCode,
@@ -1305,19 +1302,26 @@
       return null;
     }
 
+    let lookbookSubcollectionMap = new Map();
+
     function applyIncomingCloudSettings(incoming, subcollectionLookbookMap = null) {
       if (!incoming || typeof incoming !== 'object') return;
       const mergedHsn = { ...DEFAULT_CATEGORY_HSN, ...(incoming.categoryHsn || {}) };
       if (mergedHsn.Kurtis && !mergedHsn.Kurtas) mergedHsn.Kurtas = mergedHsn.Kurtis;
       delete mergedHsn.Kurtis;
 
+      const activeSubMap = subcollectionLookbookMap || lookbookSubcollectionMap;
+      const existingSlides = mergeLookbookSlides(state && state.settings && state.settings.lookbookSlides);
       const baseSlides = mergeLookbookSlides(incoming.lookbookSlides);
-      const finalSlides = subcollectionLookbookMap
-        ? baseSlides.map(sl => {
-            const sub = subcollectionLookbookMap.get(sl.category);
-            return sub ? { ...sl, ...sub } : sl;
-          })
-        : baseSlides;
+      const finalSlides = baseSlides.map(sl => {
+        const sub = activeSubMap ? activeSubMap.get(sl.category) : null;
+        const prev = existingSlides.find(e => e.category === sl.category);
+        const merged = sub ? { ...sl, ...sub } : { ...sl };
+        if (!merged.imageUrl && prev && prev.imageUrl) {
+          merged.imageUrl = prev.imageUrl;
+        }
+        return merged;
+      });
 
       state.settings = {
         ...createDefaultSettings(),
@@ -1350,6 +1354,7 @@
             const decodedSlide = decodeFirestoreRestField({ mapValue: { fields: docItem.fields } });
             if (decodedSlide && decodedSlide.category) {
               subMap.set(decodedSlide.category, decodedSlide);
+              lookbookSubcollectionMap.set(decodedSlide.category, decodedSlide);
             }
           });
         }
@@ -1384,7 +1389,6 @@
     }
 
     async function initCloudSync() {
-      // Immediately apply REST pre-fetched settings (PIN, logo, bank/GST/UPI, lookbook) on new devices
       await hydrateSettingsFromRestPreFetch();
 
       const cfgInfo = getActiveFirebaseConfig();
@@ -1510,8 +1514,6 @@
       } catch (e) {}
     }
 
-    let lookbookSubcollectionMap = new Map();
-
     function attachStoreListeners(code) {
       if (!db || !currentUser) return;
       if (unsubSettings) unsubSettings();
@@ -1522,7 +1524,6 @@
       if (unsubExpenses) unsubExpenses();
 
       initialLoadedStreams = new Set();
-      lookbookSubcollectionMap = new Map();
 
       const markStreamHydrated = (name) => {
         initialLoadedStreams.add(name);
@@ -1543,7 +1544,6 @@
       flushLocalQueuedOnlineOrders(paths);
 
       // 1. Listen to Store Settings (PIN, Logo, Store/GST/UPI/Bank details)
-      // CRITICAL: Never overwrite cloud settings with OFFICIAL_DEFAULTS if snap doesn't exist yet!
       unsubSettings = onSnapshot(paths.settingsDoc, (snap) => {
         if (snap.exists()) {
           applyIncomingCloudSettings(snap.data(), lookbookSubcollectionMap.size > 0 ? lookbookSubcollectionMap : null);
@@ -1553,7 +1553,7 @@
         markStreamHydrated('settings');
       }, () => setCloudStatus(false, 'Sync Reconnecting...'));
 
-      // 2. Listen to Dedicated Lookbook Subcollection (each slide stored separately so 1 MB limit is never hit)
+      // 2. Listen to Dedicated Lookbook Subcollection
       unsubLookbook = onSnapshot(paths.lookbookCol, (snap) => {
         const subMap = new Map();
         snap.forEach((d) => {
@@ -1745,13 +1745,10 @@
         const paths = getStorePaths(storeSyncCode);
         const slides = mergeLookbookSlides(state.settings.lookbookSlides);
 
-        // Save each lookbook slide to its own subcollection document so settingsDoc never hits 1 MB
         for (const sl of slides) {
           await pushLookbookSlideToCloud(sl);
         }
 
-        // Keep settingsDoc compact (< 200 KB) by storing HTTP URLs or compact logos,
-        // while large inline lookbook base64 images live safely in the lookbook subcollection.
         const compactSettingsPayload = {
           ...state.settings,
           storePin: String(state.settings.storePin || OFFICIAL_DEFAULTS.storePin).trim(),
@@ -2262,6 +2259,7 @@
         const target = slides.find(s => s.category === category);
         if (target) {
           target.imageUrl = res.url;
+          lookbookSubcollectionMap.set(category, { ...target });
         }
         state.settings.lookbookSlides = slides;
         const ok = await pushSettingsToCloud();
@@ -2286,12 +2284,14 @@
         const titleEl = document.getElementById('lb-title-' + s.category);
         const tagEl = document.getElementById('lb-tag-' + s.category);
         const urlEl = document.getElementById('lb-url-' + s.category);
-        return {
+        const updated = {
           category: s.category,
           title: (titleEl && titleEl.value.trim()) || s.title,
           tag: (tagEl && tagEl.value.trim()) || s.tag,
           imageUrl: (urlEl && urlEl.value.trim()) || s.imageUrl,
         };
+        lookbookSubcollectionMap.set(s.category, { ...updated });
+        return updated;
       });
       state.settings.lookbookSlides = slides;
       const ok = await pushSettingsToCloud();
@@ -2305,6 +2305,7 @@
       const slides = mergeLookbookSlides(state.settings.lookbookSlides).map(s =>
         s.category === category ? { ...def } : s
       );
+      lookbookSubcollectionMap.set(category, { ...def });
       state.settings.lookbookSlides = slides;
       const ok = await pushSettingsToCloud();
       renderCurrentView();
@@ -2553,7 +2554,6 @@
         return;
       }
 
-      // On a new device, ensure cloud settings (including your custom PIN) have finished loading before checking
       if (!isCloudSettingsHydrated) {
         if (unlockBtn) { unlockBtn.disabled = true; unlockBtn.textContent = 'Verifying Store PIN...'; }
         if (errEl) errEl.textContent = '';
