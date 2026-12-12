@@ -4,14 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>House of Akruthi — Live Cloud Inventory &amp; Billing</title>
-  <!-- Apply saved Dark Mode before first paint to prevent white flash -->
+  <!-- 1. Apply saved Dark Mode before first paint to prevent white flash -->
+  <!-- 2. Immediately pre-fetch cloud settings (PIN, Logo, Store/Bank/UPI & Lookbook) so new devices hydrate before PIN entry -->
   <script>
     (function () {
       try {
         if (localStorage.getItem('hoa_dark_mode_v1') === '1') {
           document.documentElement.classList.add('dark');
         }
-      } catch (e) {}
+        var syncCode = (localStorage.getItem('house_of_akruthi_sync_code_v1') || 'HOA-BALLARI-01')
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9_-]/g, '-');
+        var baseDocUrl = 'https://firestore.googleapis.com/v1/projects/houseofakruthiballari/databases/(default)/documents/hoa_stores/' + encodeURIComponent(syncCode);
+        window.__hoaAdminSettingsRestPromise = fetch(baseDocUrl, { mode: 'cors', credentials: 'omit' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+        window.__hoaAdminLookbookRestPromise = fetch(baseDocUrl + '/lookbook', { mode: 'cors', credentials: 'omit' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+      } catch (e) {
+        window.__hoaAdminSettingsRestPromise = Promise.resolve(null);
+        window.__hoaAdminLookbookRestPromise = Promise.resolve(null);
+      }
     })();
   </script>
   <!-- Brand Favicon matching House of Akruthi Logo -->
@@ -498,7 +513,7 @@
       <p class="text-xs italic text-gold mt-0.5 store-tagline-display">Designed for the Divine in You</p>
       <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-alabaster border border-sand text-[11px] text-muted">
         <span id="lock-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-        <span id="lock-sync-label">Connecting Sync...</span>
+        <span id="lock-sync-label">Syncing Store PIN...</span>
       </div>
       <p class="text-xs text-muted mt-3">Owner Access Only — Use <strong>Face ID</strong> or your <strong>Store PIN</strong>.</p>
 
@@ -550,7 +565,7 @@
         <button type="button" onclick="backspacePinDigit()" class="py-2.5 rounded-xl bg-alabaster hover:bg-sand/50 text-xs font-semibold text-charcoal transition">⌫</button>
       </div>
 
-      <button type="button" onclick="verifyPinUnlock()" class="w-full mt-4 py-3 rounded-2xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-md">
+      <button type="button" id="pin-unlock-btn" onclick="verifyPinUnlock()" class="w-full mt-4 py-3 rounded-2xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition shadow-md">
         Unlock Store
       </button>
 
@@ -564,7 +579,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, setDoc, deleteDoc, onSnapshot, collection, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
     // =========================================================================
@@ -688,13 +703,15 @@
     let currentUser = null;
     let cloudConnected = false;
     let unsubSettings = null;
+    let unsubLookbook = null;
     let unsubInventory = null;
     let unsubBills = null;
     let unsubOnlineOrders = null;
     let unsubExpenses = null;
 
-    // Fast-load & batch-render flags
+    // Fast-load, cloud-settings hydration & batch-render flags
     let isInitialCloudLoading = false;
+    let isCloudSettingsHydrated = false;
     let renderRafId = null;
     let initialLoadedStreams = new Set();
     let initialLoadTimeoutId = null;
@@ -958,6 +975,10 @@
       return { cost, sellExcl, rate, gstAmt, customerPriceInclGst, profit, marginPct };
     }
 
+    function getLookbookDocKey(category) {
+      return String(category || 'slide').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    }
+
     function mergeLookbookSlides(incomingSlides) {
       const list = Array.isArray(incomingSlides) ? incomingSlides : [];
       return DEFAULT_LOOKBOOK_SLIDES.map(def => {
@@ -1073,14 +1094,16 @@
 
     function saveLocalCache() {
       try {
-        // Strip inline base64 data: URIs from localStorage so quota never fails;
-        // full photos/PDFs remain safely in Firestore + IndexedDB persistent cache.
+        // Keep HTTP URLs and small data: URIs (such as custom logo) cached locally;
+        // strip only oversized base64 blobs so localStorage never hits quota.
         const lightSettings = {
           ...state.settings,
-          customLogoUrl: (state.settings.customLogoUrl && state.settings.customLogoUrl.startsWith('data:')) ? '' : (state.settings.customLogoUrl || ''),
+          customLogoUrl: (state.settings.customLogoUrl && state.settings.customLogoUrl.startsWith('data:') && state.settings.customLogoUrl.length > 140000)
+            ? ''
+            : (state.settings.customLogoUrl || ''),
           lookbookSlides: mergeLookbookSlides(state.settings.lookbookSlides).map(s => ({
             ...s,
-            imageUrl: (s.imageUrl && s.imageUrl.startsWith('data:')) ? '' : (s.imageUrl || ''),
+            imageUrl: (s.imageUrl && s.imageUrl.startsWith('data:') && s.imageUrl.length > 140000) ? '' : (s.imageUrl || ''),
           })),
         };
         const lightState = {
@@ -1099,7 +1122,26 @@
         };
         localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ syncCode: storeSyncCode, state: lightState }));
       } catch (e) {
-        console.warn('Local cache skipped:', e);
+        // Fallback: save minimal settings (PIN, logo URL, bank/GST/UPI) even if storage is tight
+        try {
+          localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({
+            syncCode: storeSyncCode,
+            state: {
+              settings: {
+                ...state.settings,
+                customLogoUrl: (state.settings.customLogoUrl && state.settings.customLogoUrl.startsWith('data:')) ? '' : (state.settings.customLogoUrl || ''),
+                lookbookSlides: mergeLookbookSlides(state.settings.lookbookSlides).map(s => ({
+                  ...s,
+                  imageUrl: (s.imageUrl && s.imageUrl.startsWith('data:')) ? '' : (s.imageUrl || ''),
+                })),
+              },
+              inventory: [],
+              bills: [],
+              onlineOrders: [],
+              expenses: [],
+            },
+          }));
+        } catch (innerErr) {}
       }
     }
 
@@ -1110,7 +1152,8 @@
           const raw = localStorage.getItem(k);
           if (!raw) continue;
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.state && (Array.isArray(parsed.state.inventory) || Array.isArray(parsed.state.bills))) {
+          if (parsed && parsed.syncCode && parsed.syncCode !== storeSyncCode) continue;
+          if (parsed && parsed.state && (Array.isArray(parsed.state.inventory) || Array.isArray(parsed.state.bills) || parsed.state.settings)) {
             return migrateStateRecords(parsed.state);
           }
         } catch (e) {}
@@ -1243,12 +1286,111 @@
     }
 
     // =========================================================================
-    // CLOUD LIVE SYNC (FIRESTORE INDEXEDDB PERSISTENCE + FIREBASE STORAGE)
+    // CLOUD LIVE SYNC (MULTI-DEVICE SETTINGS, PIN, LOGO & LOOKBOOK SYNC)
     // =========================================================================
+    function decodeFirestoreRestField(v) {
+      if (!v || typeof v !== 'object') return null;
+      if ('stringValue' in v) return v.stringValue;
+      if ('integerValue' in v) return Number(v.integerValue);
+      if ('doubleValue' in v) return Number(v.doubleValue);
+      if ('booleanValue' in v) return Boolean(v.booleanValue);
+      if ('nullValue' in v) return null;
+      if ('arrayValue' in v) return (v.arrayValue.values || []).map(decodeFirestoreRestField);
+      if ('mapValue' in v) {
+        const out = {};
+        const fields = v.mapValue.fields || {};
+        for (const k of Object.keys(fields)) out[k] = decodeFirestoreRestField(fields[k]);
+        return out;
+      }
+      return null;
+    }
+
+    function applyIncomingCloudSettings(incoming, subcollectionLookbookMap = null) {
+      if (!incoming || typeof incoming !== 'object') return;
+      const mergedHsn = { ...DEFAULT_CATEGORY_HSN, ...(incoming.categoryHsn || {}) };
+      if (mergedHsn.Kurtis && !mergedHsn.Kurtas) mergedHsn.Kurtas = mergedHsn.Kurtis;
+      delete mergedHsn.Kurtis;
+
+      const baseSlides = mergeLookbookSlides(incoming.lookbookSlides);
+      const finalSlides = subcollectionLookbookMap
+        ? baseSlides.map(sl => {
+            const sub = subcollectionLookbookMap.get(sl.category);
+            return sub ? { ...sl, ...sub } : sl;
+          })
+        : baseSlides;
+
+      state.settings = {
+        ...createDefaultSettings(),
+        ...incoming,
+        storePin: String(incoming.storePin || state.settings.storePin || OFFICIAL_DEFAULTS.storePin).trim(),
+        categoryHsn: mergedHsn,
+        lookbookSlides: finalSlides,
+      };
+      isCloudSettingsHydrated = true;
+      syncNextInvoiceNumberFromBills();
+      saveLocalCache();
+      renderBrandLogos();
+      updateStoreHeaderText();
+      if (currentView === 'settings' || currentView === 'billing' || currentView === 'dashboard') {
+        scheduleRender();
+      }
+    }
+
+    async function hydrateSettingsFromRestPreFetch() {
+      try {
+        const [settingsDocJson, lookbookListJson] = await Promise.all([
+          window.__hoaAdminSettingsRestPromise || Promise.resolve(null),
+          window.__hoaAdminLookbookRestPromise || Promise.resolve(null),
+        ]);
+
+        const subMap = new Map();
+        if (lookbookListJson && Array.isArray(lookbookListJson.documents)) {
+          lookbookListJson.documents.forEach(docItem => {
+            if (!docItem || !docItem.fields) return;
+            const decodedSlide = decodeFirestoreRestField({ mapValue: { fields: docItem.fields } });
+            if (decodedSlide && decodedSlide.category) {
+              subMap.set(decodedSlide.category, decodedSlide);
+            }
+          });
+        }
+
+        if (settingsDocJson && settingsDocJson.fields) {
+          const decodedSettings = decodeFirestoreRestField({ mapValue: { fields: settingsDocJson.fields } });
+          if (decodedSettings) {
+            applyIncomingCloudSettings(decodedSettings, subMap.size > 0 ? subMap : null);
+            setCloudStatus(true, 'Synced (' + storeSyncCode + ')');
+            return true;
+          }
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    async function ensureCloudSettingsHydrated() {
+      if (isCloudSettingsHydrated) return true;
+      const restOk = await hydrateSettingsFromRestPreFetch();
+      if (restOk) return true;
+
+      if (db && currentUser) {
+        try {
+          const snap = await getDoc(getStorePaths(storeSyncCode).settingsDoc);
+          if (snap.exists()) {
+            applyIncomingCloudSettings(snap.data());
+            return true;
+          }
+        } catch (e) {}
+      }
+      return false;
+    }
+
     async function initCloudSync() {
+      // Immediately apply REST pre-fetched settings (PIN, logo, bank/GST/UPI, lookbook) on new devices
+      await hydrateSettingsFromRestPreFetch();
+
       const cfgInfo = getActiveFirebaseConfig();
       if (!cfgInfo) {
         isInitialCloudLoading = false;
+        isCloudSettingsHydrated = true;
         setCloudStatus(false, 'Local Device Only');
         scheduleRender();
         return;
@@ -1280,6 +1422,7 @@
       } catch (err) {
         console.error('Cloud init failed:', err);
         isInitialCloudLoading = false;
+        isCloudSettingsHydrated = true;
         setCloudStatus(false, 'Offline Cache Mode');
         scheduleRender();
       }
@@ -1291,6 +1434,8 @@
         safeCode,
         settingsDoc: doc(db, 'hoa_stores', safeCode),
         publicCatalogDoc: doc(db, 'hoa_stores', safeCode, 'public', 'catalog'),
+        lookbookCol: collection(db, 'hoa_stores', safeCode, 'lookbook'),
+        lookbookDoc: (key) => doc(db, 'hoa_stores', safeCode, 'lookbook', key),
         inventoryCol: collection(db, 'hoa_stores', safeCode, 'inventory'),
         inventoryDoc: (id) => doc(db, 'hoa_stores', safeCode, 'inventory', id),
         billsCol: collection(db, 'hoa_stores', safeCode, 'bills'),
@@ -1308,7 +1453,7 @@
         const safeName = `${Date.now()}_${String(filename || 'file').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
         const path = `hoa_stores/${storeSyncCode}/${folder}/${safeName}`;
         const fileRef = storageRef(storage, path);
-        const isImmutableAsset = folder === 'inventory_photos' || folder === 'inventory_thumbs' || folder === 'lookbook_slides';
+        const isImmutableAsset = folder === 'inventory_photos' || folder === 'inventory_thumbs' || folder === 'lookbook_slides' || folder === 'brand_logo';
         const metadata = isImmutableAsset
           ? { contentType, cacheControl: 'public, max-age=31536000, immutable' }
           : { contentType };
@@ -1365,15 +1510,20 @@
       } catch (e) {}
     }
 
+    let lookbookSubcollectionMap = new Map();
+
     function attachStoreListeners(code) {
       if (!db || !currentUser) return;
       if (unsubSettings) unsubSettings();
+      if (unsubLookbook) unsubLookbook();
       if (unsubInventory) unsubInventory();
       if (unsubBills) unsubBills();
       if (unsubOnlineOrders) unsubOnlineOrders();
       if (unsubExpenses) unsubExpenses();
 
       initialLoadedStreams = new Set();
+      lookbookSubcollectionMap = new Map();
+
       const markStreamHydrated = (name) => {
         initialLoadedStreams.add(name);
         if (isInitialCloudLoading && initialLoadedStreams.has('inventory') && initialLoadedStreams.has('bills')) {
@@ -1392,29 +1542,37 @@
 
       flushLocalQueuedOnlineOrders(paths);
 
+      // 1. Listen to Store Settings (PIN, Logo, Store/GST/UPI/Bank details)
+      // CRITICAL: Never overwrite cloud settings with OFFICIAL_DEFAULTS if snap doesn't exist yet!
       unsubSettings = onSnapshot(paths.settingsDoc, (snap) => {
         if (snap.exists()) {
-          const incoming = snap.data();
-          const mergedHsn = { ...DEFAULT_CATEGORY_HSN, ...(incoming.categoryHsn || {}) };
-          if (mergedHsn.Kurtis && !mergedHsn.Kurtas) mergedHsn.Kurtas = mergedHsn.Kurtis;
-          delete mergedHsn.Kurtis;
-          state.settings = {
-            ...createDefaultSettings(),
-            ...incoming,
-            categoryHsn: mergedHsn,
-            lookbookSlides: mergeLookbookSlides(incoming.lookbookSlides),
-          };
-          syncNextInvoiceNumberFromBills();
-          saveLocalCache();
-          renderBrandLogos();
-          updateStoreHeaderText();
-          if (currentView === 'settings' || currentView === 'billing') scheduleRender();
-        } else {
-          pushSettingsToCloud();
+          applyIncomingCloudSettings(snap.data(), lookbookSubcollectionMap.size > 0 ? lookbookSubcollectionMap : null);
+        } else if (!snap.metadata.fromCache) {
+          isCloudSettingsHydrated = true;
         }
         markStreamHydrated('settings');
       }, () => setCloudStatus(false, 'Sync Reconnecting...'));
 
+      // 2. Listen to Dedicated Lookbook Subcollection (each slide stored separately so 1 MB limit is never hit)
+      unsubLookbook = onSnapshot(paths.lookbookCol, (snap) => {
+        const subMap = new Map();
+        snap.forEach((d) => {
+          const data = d.data();
+          if (data && data.category) subMap.set(data.category, data);
+        });
+        lookbookSubcollectionMap = subMap;
+        if (subMap.size > 0) {
+          state.settings.lookbookSlides = mergeLookbookSlides(state.settings.lookbookSlides).map(sl => {
+            const match = subMap.get(sl.category);
+            return match ? { ...sl, ...match } : sl;
+          });
+          saveLocalCache();
+          if (currentView === 'settings') scheduleRender();
+        }
+        markStreamHydrated('lookbook');
+      });
+
+      // 3. Listen to Inventory
       unsubInventory = onSnapshot(paths.inventoryCol, (snap) => {
         const items = [];
         snap.forEach((d) => {
@@ -1435,6 +1593,7 @@
         }
       });
 
+      // 4. Listen to Bills
       unsubBills = onSnapshot(paths.billsCol, (snap) => {
         const billsList = [];
         snap.forEach((d) => billsList.push({ id: d.id, ...d.data() }));
@@ -1447,6 +1606,7 @@
         scheduleRender();
       });
 
+      // 5. Listen to Online Orders
       unsubOnlineOrders = onSnapshot(paths.onlineOrdersCol, (snap) => {
         const ordersList = [];
         snap.forEach((d) => ordersList.push({ id: d.id, ...d.data() }));
@@ -1458,6 +1618,7 @@
         if (currentView === 'online-orders' || currentView === 'dashboard') scheduleRender();
       });
 
+      // 6. Listen to Expenses
       unsubExpenses = onSnapshot(paths.expensesCol, (snap) => {
         const expList = [];
         snap.forEach((d) => expList.push({ id: d.id, ...d.data() }));
@@ -1470,6 +1631,7 @@
     }
 
     function refreshCloudSyncNow() {
+      isCloudSettingsHydrated = false;
       if (!db || !currentUser) initCloudSync();
       else attachStoreListeners(storeSyncCode);
       schedulePublicCatalogPublish(300);
@@ -1503,7 +1665,7 @@
           instagram: s.instagram || OFFICIAL_DEFAULTS.instagram,
           upiId: s.upiId || OFFICIAL_DEFAULTS.upiId,
           merchantCategoryCode: s.merchantCategoryCode || '5691',
-          customLogoUrl: (s.customLogoUrl && s.customLogoUrl.startsWith('data:') && s.customLogoUrl.length > 60000) ? '' : (s.customLogoUrl || ''),
+          customLogoUrl: (s.customLogoUrl && s.customLogoUrl.startsWith('data:') && s.customLogoUrl.length > 130000) ? '' : (s.customLogoUrl || ''),
           lookbookSlides: mergeLookbookSlides(s.lookbookSlides).map(sl => ({
             category: sl.category,
             title: sl.title,
@@ -1557,16 +1719,61 @@
       }
     }
 
+    async function pushLookbookSlideToCloud(slide) {
+      saveLocalCache();
+      if (!db || !currentUser || !slide || !slide.category) return true;
+      try {
+        const key = getLookbookDocKey(slide.category);
+        await setDoc(getStorePaths(storeSyncCode).lookbookDoc(key), {
+          category: slide.category,
+          title: slide.title,
+          tag: slide.tag,
+          imageUrl: slide.imageUrl || '',
+          updatedAt: Date.now(),
+        }, { merge: true });
+        return true;
+      } catch (e) {
+        console.error('Failed to sync lookbook slide doc:', e);
+        return false;
+      }
+    }
+
     async function pushSettingsToCloud() {
       saveLocalCache();
       if (!db || !currentUser) return true;
       try {
-        await setDoc(getStorePaths(storeSyncCode).settingsDoc, state.settings, { merge: true });
+        const paths = getStorePaths(storeSyncCode);
+        const slides = mergeLookbookSlides(state.settings.lookbookSlides);
+
+        // Save each lookbook slide to its own subcollection document so settingsDoc never hits 1 MB
+        for (const sl of slides) {
+          await pushLookbookSlideToCloud(sl);
+        }
+
+        // Keep settingsDoc compact (< 200 KB) by storing HTTP URLs or compact logos,
+        // while large inline lookbook base64 images live safely in the lookbook subcollection.
+        const compactSettingsPayload = {
+          ...state.settings,
+          storePin: String(state.settings.storePin || OFFICIAL_DEFAULTS.storePin).trim(),
+          customLogoUrl: (state.settings.customLogoUrl && state.settings.customLogoUrl.startsWith('data:') && state.settings.customLogoUrl.length > 140000)
+            ? ''
+            : (state.settings.customLogoUrl || ''),
+          lookbookSlides: slides.map(sl => ({
+            category: sl.category,
+            title: sl.title,
+            tag: sl.tag,
+            imageUrl: (sl.imageUrl && sl.imageUrl.startsWith('data:') && sl.imageUrl.length > 90000) ? '' : (sl.imageUrl || ''),
+          })),
+          updatedAt: Date.now(),
+        };
+
+        await setDoc(paths.settingsDoc, compactSettingsPayload, { merge: true });
+        isCloudSettingsHydrated = true;
         schedulePublicCatalogPublish();
         return true;
       } catch (e) {
         console.error('Failed to sync settings:', e);
-        showToast('Cloud sync failed for settings. Check connection.', 'error');
+        showToast('Cloud sync failed for settings. Check internet connection.', 'error');
         return false;
       }
     }
@@ -1682,7 +1889,7 @@
       if (!db || !currentUser) return;
       try {
         const paths = getStorePaths(storeSyncCode);
-        await setDoc(paths.settingsDoc, state.settings, { merge: true });
+        await pushSettingsToCloud();
         for (const item of state.inventory) await setDoc(paths.inventoryDoc(item.id), item);
         for (const bill of state.bills) await setDoc(paths.billsDoc(bill.id), bill);
         for (const ord of (state.onlineOrders || [])) await setDoc(paths.onlineOrdersDoc(ord.id), ord);
@@ -1885,7 +2092,7 @@
       const inlineOpt = await encodeImageWithQuality(file, {
         maxDim: 1280,
         quality: 0.85,
-        maxDataUrlChars: 160000,
+        maxDataUrlChars: 220000,
       });
       return { url: inlineOpt.dataUrl, viaCloud: false, bytes: inlineOpt.bytes };
     }
@@ -1987,7 +2194,7 @@
             skippedCount++;
             continue;
           }
-          if (sl.imageUrl.startsWith('data:image/webp') && sl.imageUrl.length <= 150000) {
+          if (sl.imageUrl.startsWith('data:image/webp') && sl.imageUrl.length <= 220000) {
             skippedCount++;
             continue;
           }
@@ -2063,8 +2270,8 @@
         if (ok) {
           const kb = Math.max(1, Math.round((res.bytes || 0) / 1024));
           showToast(res.viaCloud
-            ? `${category} banner optimized to ${kb} KB WebP & live on storefront!`
-            : `${category} banner compressed (${kb} KB) & synced to storefront!`);
+            ? `${category} banner optimized to ${kb} KB WebP & live on all devices!`
+            : `${category} banner compressed (${kb} KB) & synced across devices!`);
         }
       } catch (err) {
         uploadingLookbookCategory = '';
@@ -2089,7 +2296,7 @@
       state.settings.lookbookSlides = slides;
       const ok = await pushSettingsToCloud();
       renderCurrentView();
-      if (ok) showToast('Storefront lookbook banners saved & synced!');
+      if (ok) showToast('Storefront lookbook banners saved & synced across all devices!');
     }
 
     async function resetSingleLookbookSlide(category) {
@@ -2298,7 +2505,7 @@
     }
 
     // =========================================================================
-    // OWNER PIN & FACE ID LOCK SCREEN
+    // OWNER PIN & FACE ID LOCK SCREEN (SYNCED ACROSS ALL DEVICES)
     // =========================================================================
     function appendPinDigit(d) {
       const input = document.getElementById('pin-input');
@@ -2329,20 +2536,37 @@
       if (input) input.value = '';
       if (errEl) errEl.textContent = '';
       document.getElementById('pin-lock-screen').classList.add('hidden');
+      renderBrandLogos();
+      updateStoreHeaderText();
       renderCurrentView();
       showToast(msg);
     }
 
-    function verifyPinUnlock() {
+    async function verifyPinUnlock() {
       const input = document.getElementById('pin-input');
       const errEl = document.getElementById('pin-error-msg');
+      const unlockBtn = document.getElementById('pin-unlock-btn');
       const entered = (input.value || '').trim();
-      const expected = String((state && state.settings && state.settings.storePin) || OFFICIAL_DEFAULTS.storePin);
+
+      if (!entered) {
+        if (errEl) errEl.textContent = 'Please enter your Store PIN.';
+        return;
+      }
+
+      // On a new device, ensure cloud settings (including your custom PIN) have finished loading before checking
+      if (!isCloudSettingsHydrated) {
+        if (unlockBtn) { unlockBtn.disabled = true; unlockBtn.textContent = 'Verifying Store PIN...'; }
+        if (errEl) errEl.textContent = '';
+        await ensureCloudSettingsHydrated();
+        if (unlockBtn) { unlockBtn.disabled = false; unlockBtn.textContent = 'Unlock Store'; }
+      }
+
+      const expected = String((state && state.settings && state.settings.storePin) || OFFICIAL_DEFAULTS.storePin).trim();
 
       if (entered === expected) {
         completeUnlockSuccess('Welcome back to House of Akruthi!');
       } else {
-        errEl.textContent = 'Incorrect PIN. Please try again.';
+        errEl.textContent = 'Incorrect PIN. Please enter the PIN set in Store Settings.';
         input.value = '';
         input.focus();
       }
@@ -4151,7 +4375,6 @@
               const qtyToRestore = Math.max(0, Number(line.qty) || 0);
               if (qtyToRestore <= 0) continue;
 
-              // Match by itemId first, then safe fallback by name + variant
               let invItem = state.inventory.find(i => i.id === line.itemId);
               if (!invItem && line.name) {
                 invItem = state.inventory.find(i =>
@@ -4195,7 +4418,6 @@
           state.bills = state.bills.filter(b => b.id !== billId);
           await removeBillFromCloud(billId);
 
-          // Recalculate next bill # strictly from remaining bills (or step back if last bill deleted)
           if (state.bills.length === 0 && deletedBillNum) {
             state.settings.nextInvoiceNumber = Math.max(1, deletedBillNum);
           } else {
@@ -5865,7 +6087,7 @@
         <div class="space-y-6 max-w-4xl">
           <div>
             <h2 class="font-serif text-2xl font-bold text-charcoal">Settings, Lookbook Slides, GSTR-1 &amp; Sync</h2>
-            <p class="text-xs text-muted mt-0.5">Optimize store photos for fast loading, upload official collection lookbook banners, configure 2026 GST rules, GSTR-1 summaries, Face ID, Store PIN, and live sync.</p>
+            <p class="text-xs text-muted mt-0.5">All settings, custom Store PIN, Brand Logo, Lookbook Banners, and Store/Bank/UPI details sync automatically across every device connected to <strong>${escapeHtml(storeSyncCode)}</strong>.</p>
           </div>
 
           <div class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -5889,9 +6111,9 @@
           <form onsubmit="saveLookbookSlidesTextForm(event)" class="bg-white rounded-2xl border border-sand p-5 sm:p-6 shadow-sm space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-sand">
               <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-gold">Owner-Controlled Customer Storefront</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-gold">Synced Across All Admin Devices &amp; Customer Storefront</span>
                 <h3 class="font-serif text-lg font-bold text-charcoal">Storefront Lookbook Carousel Slides (1800px HD WebP)</h3>
-                <p class="text-xs text-muted mt-0.5">Upload the official banner photos for each of the 5 collections. Only you (the Owner) can update these, and they sync live to your customer storefront.</p>
+                <p class="text-xs text-muted mt-0.5">Each slide is saved individually to the cloud so your lookbook photos appear on every new device and your live storefront.</p>
               </div>
             </div>
 
@@ -6015,15 +6237,34 @@
               </div>
             </div>
 
-            <div class="space-y-2.5">
-              <h4 class="font-serif text-base font-bold text-charcoal">Store PIN Backup</h4>
-              <p class="text-xs text-muted">Change your 4–6 digit Store PIN. Your updated PIN syncs automatically across your laptop and phone.</p>
+            <div class="space-y-2.5 pb-4 border-b border-sand">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-serif text-base font-bold text-charcoal">Universal Store PIN (Synced Across All Devices)</h4>
+                <span class="px-2.5 py-0.5 rounded-full bg-blush text-burgundy text-[10px] font-bold">
+                  ${s.storePin && s.storePin !== OFFICIAL_DEFAULTS.storePin ? 'Custom PIN Active' : 'Default PIN (2026)'}
+                </span>
+              </div>
+              <p class="text-xs text-muted">Set your 4–6 digit Store PIN once — it syncs automatically to the cloud so every new phone or laptop requires this exact PIN.</p>
               <form onsubmit="saveNewPinForm(event)" class="flex flex-col sm:flex-row gap-2.5">
                 <input id="settings-new-pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required placeholder="New 4–6 Digit PIN" class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm focus:outline-none focus:border-burgundy" />
                 <button type="submit" class="px-5 py-2.5 rounded-xl bg-charcoal text-white text-xs sm:text-sm font-semibold hover:bg-black transition">
-                  Update Store PIN
+                  Save &amp; Sync Store PIN
                 </button>
               </form>
+            </div>
+
+            <div class="space-y-2">
+              <h4 class="font-serif text-base font-bold text-charcoal">Multi-Device Store Sync Code</h4>
+              <p class="text-xs text-muted">Keep this exact Store Sync Code on all your devices so PIN, Logo, Lookbook, Stock, and Bills stay in sync.</p>
+              <div class="flex flex-col sm:flex-row gap-2.5">
+                <input id="settings-sync-code" type="text" value="${escapeHtml(storeSyncCode)}" class="flex-1 px-3.5 py-2.5 rounded-xl border border-sand bg-alabaster text-sm font-bold uppercase text-burgundy focus:outline-none focus:border-burgundy" />
+                <button type="button" onclick="changeStoreSyncCode()" class="px-4 py-2.5 rounded-xl border border-sand bg-white text-xs font-semibold text-charcoal hover:bg-blush">
+                  Connect Code
+                </button>
+                <button type="button" onclick="refreshCloudSyncNow()" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark">
+                  Sync Now
+                </button>
+              </div>
             </div>
           </div>
 
@@ -6059,8 +6300,8 @@
             <div class="flex items-center gap-4">
               <div class="shrink-0">${getBrandLogoHtml('w-16 h-16')}</div>
               <div>
-                <h3 class="font-serif text-lg font-bold text-charcoal">Brand Logo</h3>
-                <p class="text-xs text-muted mt-0.5">Upload your custom House of Akruthi logo image or use the built-in coral &amp; gold monogram.</p>
+                <h3 class="font-serif text-lg font-bold text-charcoal">Brand Logo (Synced Across All Devices)</h3>
+                <p class="text-xs text-muted mt-0.5">Upload your custom House of Akruthi logo image — automatically compressed and synced to all devices, bills &amp; storefront.</p>
               </div>
             </div>
             <div class="flex items-center gap-2">
@@ -6156,11 +6397,12 @@
     async function handleLogoUpload(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
+      showToast('Optimizing & syncing brand logo...');
       try {
         const opt = await encodeImageWithQuality(file, {
           maxDim: 512,
           quality: 0.88,
-          maxDataUrlChars: 95000,
+          maxDataUrlChars: 115000,
         });
         let finalUrl = opt.dataUrl;
         if (opt.blob) {
@@ -6171,7 +6413,7 @@
         const ok = await pushSettingsToCloud();
         renderBrandLogos();
         renderCurrentView();
-        if (ok) showToast('Store logo optimized & synced!');
+        if (ok) showToast('Store logo synced across all devices!');
       } catch (err) {
         showToast('Could not upload logo image.', 'error');
       }
@@ -6203,7 +6445,7 @@
 
       const ok = await pushSettingsToCloud();
       updateStoreHeaderText();
-      if (ok) showToast('Store settings saved & synced!');
+      if (ok) showToast('Store settings saved & synced to all devices!');
     }
 
     async function saveNewPinForm(event) {
@@ -6216,7 +6458,8 @@
       state.settings.storePin = val;
       document.getElementById('settings-new-pin').value = '';
       const ok = await pushSettingsToCloud();
-      if (ok) showToast('Store PIN updated & synced across devices!');
+      renderCurrentView();
+      if (ok) showToast('Store PIN updated & synced across all devices!');
     }
 
     function changeStoreSyncCode() {
@@ -6226,6 +6469,7 @@
         return;
       }
       storeSyncCode = raw.replace(/[^A-Z0-9_-]/g, '-');
+      isCloudSettingsHydrated = false;
       localStorage.setItem(SYNC_CODE_STORAGE_KEY, storeSyncCode);
       attachStoreListeners(storeSyncCode);
       showToast('Connected to Store Sync Code: ' + storeSyncCode);
