@@ -14,12 +14,16 @@
           document.documentElement.classList.add('dark');
         }
         var syncCode = (localStorage.getItem('house_of_akruthi_sync_code_v1') || 'HOA-BALLARI-01').trim().toUpperCase();
-        var fastUrl = 'https://firestore.googleapis.com/v1/projects/houseofakruthiballari/databases/(default)/documents/hoa_stores/' + encodeURIComponent(syncCode) + '/public/catalog';
-        window.__hoaFastBootPromise = fetch(fastUrl, { mode: 'cors', credentials: 'omit' })
+        var baseStoreUrl = 'https://firestore.googleapis.com/v1/projects/houseofakruthiballari/databases/(default)/documents/hoa_stores/' + encodeURIComponent(syncCode);
+        window.__hoaFastBootPromise = fetch(baseStoreUrl + '/public/catalog', { mode: 'cors', credentials: 'omit' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+        window.__hoaLookbookBootPromise = fetch(baseStoreUrl + '/lookbook', { mode: 'cors', credentials: 'omit' })
           .then(function (r) { return r.ok ? r.json() : null; })
           .catch(function () { return null; });
       } catch (e) {
         window.__hoaFastBootPromise = Promise.resolve(null);
+        window.__hoaLookbookBootPromise = Promise.resolve(null);
       }
     })();
   </script>
@@ -698,6 +702,7 @@
     let auth = null;
     let currentUser = null;
     let lookbookSlideIndex = 0;
+    let storefrontLookbookSubMap = new Map();
 
     // Glazing loader, scroll-as-you-go & performance state
     let isStoreLoading = true;
@@ -1100,9 +1105,10 @@
 
       track.innerHTML = styleLookbooks.map((slide, idx) => {
         const isActive = selectedCategory === slide.category;
-        const imgSrc = slide.imageUrl && (slide.imageUrl.startsWith("http") || slide.imageUrl.startsWith("data:"))
-          ? slide.imageUrl
-          : encodeURI(slide.imageUrl || "");
+        const rawUrl = (slide.imageUrl || "").trim();
+        const imgSrc = rawUrl
+          ? (rawUrl.startsWith("http") || rawUrl.startsWith("data:") ? rawUrl : encodeURI(rawUrl))
+          : "";
         const loadAttrs = idx === 0
           ? 'loading="eager" fetchpriority="high" decoding="async"'
           : 'loading="lazy" decoding="async"';
@@ -1110,17 +1116,19 @@
         return `
           <div
             onclick="selectCategory('${slide.category}'); scrollToCatalog();"
-            class="sf-img-glaze group relative shrink-0 w-[68%] sm:w-[44%] md:w-[31%] aspect-[3/4] rounded-3xl overflow-hidden border ${isActive ? 'border-burgundy ring-2 ring-burgundy/30' : 'border-sand'} bg-alabaster snap-start cursor-pointer shadow-sm hover:shadow-md transition"
+            class="${imgSrc ? 'sf-img-glaze' : ''} group relative shrink-0 w-[68%] sm:w-[44%] md:w-[31%] aspect-[3/4] rounded-3xl overflow-hidden border ${isActive ? 'border-burgundy ring-2 ring-burgundy/30' : 'border-sand'} bg-alabaster snap-start cursor-pointer shadow-sm hover:shadow-md transition"
           >
-            <img
-              src="${imgSrc}"
-              ${loadAttrs}
-              alt="${escapeHtml(slide.title)}"
-              onload="markImageLoaded(this)"
-              class="sf-hd-img w-full h-full object-cover opacity-0 group-hover:scale-105 transition-all duration-500"
-              onerror="markImageLoaded(this); this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
-            />
-            <div class="hidden w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-blush to-alabaster">
+            ${imgSrc ? `
+              <img
+                src="${imgSrc}"
+                ${loadAttrs}
+                alt="${escapeHtml(slide.title)}"
+                onload="markImageLoaded(this)"
+                class="sf-hd-img w-full h-full object-cover opacity-0 group-hover:scale-105 transition-all duration-500"
+                onerror="markImageLoaded(this); this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+              />
+            ` : ""}
+            <div class="${imgSrc ? 'hidden' : ''} w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-blush to-alabaster">
               <span class="font-logo text-2xl font-bold text-burgundy">${escapeHtml(slide.title)}</span>
               <span class="text-xs text-muted mt-1">${escapeHtml(slide.tag)}</span>
             </div>
@@ -1138,6 +1146,40 @@
       lookbooksRenderedOnce = true;
       hydrateLoadedImages(track);
       updateLookbookActiveState();
+    }
+
+    function applyMergedStorefrontLookbooks(incomingSlides = []) {
+      const list = Array.isArray(incomingSlides) ? incomingSlides : [];
+      styleLookbooks = DEFAULT_STYLE_LOOKBOOKS.map(def => {
+        const existing = styleLookbooks.find(s => s && s.category === def.category);
+        const fromIncoming = list.find(s => s && s.category === def.category);
+        const fromSub = storefrontLookbookSubMap.get(def.category);
+
+        const title = (fromSub?.title || fromIncoming?.title || existing?.title || def.title).trim();
+        const tag = (fromSub?.tag || fromIncoming?.tag || existing?.tag || def.tag).trim();
+        const resolvedImage =
+          (fromSub?.imageUrl && fromSub.imageUrl.trim()) ||
+          (fromIncoming?.imageUrl && fromIncoming.imageUrl.trim()) ||
+          (existing?.imageUrl && existing.imageUrl.trim()) ||
+          def.imageUrl;
+
+        return {
+          category: def.category,
+          title,
+          tag,
+          imageUrl: resolvedImage,
+        };
+      });
+
+      try {
+        const lightLookbooks = styleLookbooks.map(s => ({
+          ...s,
+          imageUrl: (s.imageUrl && s.imageUrl.startsWith("data:") && s.imageUrl.length > 60000) ? "" : s.imageUrl,
+        }));
+        safeStorageSet("hoa_synced_lookbooks_v1", JSON.stringify(lightLookbooks));
+      } catch (e) {}
+
+      renderLookbookCarousel(true);
     }
 
     function goToLookbookSlide(idx) {
@@ -1177,7 +1219,24 @@
 
     async function hydrateFromFastBootRestSnapshot() {
       try {
-        const restDoc = await window.__hoaFastBootPromise;
+        const [restDoc, restLookbookList] = await Promise.all([
+          window.__hoaFastBootPromise || Promise.resolve(null),
+          window.__hoaLookbookBootPromise || Promise.resolve(null),
+        ]);
+
+        if (restLookbookList && Array.isArray(restLookbookList.documents)) {
+          restLookbookList.documents.forEach(docItem => {
+            if (!docItem || !docItem.fields) return;
+            const decodedSlide = decodeFirestoreRestValue({ mapValue: { fields: docItem.fields } });
+            if (decodedSlide && decodedSlide.category) {
+              storefrontLookbookSubMap.set(decodedSlide.category, decodedSlide);
+            }
+          });
+          if (storefrontLookbookSubMap.size > 0) {
+            applyMergedStorefrontLookbooks([]);
+          }
+        }
+
         if (!restDoc || !restDoc.fields) return false;
         const decoded = decodeFirestoreRestValue({ mapValue: { fields: restDoc.fields } });
         if (!decoded) return false;
@@ -1189,14 +1248,7 @@
             upiId: (decoded.settings.upiId || OFFICIAL_UPI_ID).trim(),
             upiPayeeName: OFFICIAL_UPI_PAYEE,
           };
-          if (Array.isArray(decoded.settings.lookbookSlides) && decoded.settings.lookbookSlides.length > 0) {
-            styleLookbooks = DEFAULT_STYLE_LOOKBOOKS.map(def => {
-              const match = decoded.settings.lookbookSlides.find(s => s && s.category === def.category);
-              return match ? { ...def, ...match } : { ...def };
-            });
-            safeStorageSet("hoa_synced_lookbooks_v1", JSON.stringify(styleLookbooks));
-            renderLookbookCarousel(true);
-          }
+          applyMergedStorefrontLookbooks(decoded.settings.lookbookSlides);
           applyStoreBranding();
         }
 
@@ -1406,19 +1458,28 @@
                 upiId: (data.upiId || OFFICIAL_UPI_ID).trim(),
                 upiPayeeName: OFFICIAL_UPI_PAYEE,
               };
-              if (Array.isArray(data.lookbookSlides) && data.lookbookSlides.length > 0) {
-                styleLookbooks = DEFAULT_STYLE_LOOKBOOKS.map(def => {
-                  const match = data.lookbookSlides.find(s => s && s.category === def.category);
-                  return match ? { ...def, ...match } : { ...def };
-                });
-                safeStorageSet("hoa_synced_lookbooks_v1", JSON.stringify(styleLookbooks));
-                renderLookbookCarousel(true);
-              }
+              applyMergedStorefrontLookbooks(data.lookbookSlides);
               applyStoreBranding();
               saveFastStorefrontCache();
             }
           },
           (err) => console.info("Store settings sync skipped:", err.code || err.message)
+        );
+
+        onSnapshot(
+          collection(db, "hoa_stores", STORE_SYNC_CODE, "lookbook"),
+          (snap) => {
+            snap.forEach(d => {
+              const slideData = d.data();
+              if (slideData && slideData.category) {
+                storefrontLookbookSubMap.set(slideData.category, slideData);
+              }
+            });
+            if (storefrontLookbookSubMap.size > 0) {
+              applyMergedStorefrontLookbooks([]);
+            }
+          },
+          (err) => console.info("Lookbook subcollection sync skipped:", err.code || err.message)
         );
 
         onSnapshot(
